@@ -37,6 +37,9 @@ struct OPENCITYCORE_API FOCVehicleDamageModel
 	/** Feed one hit. Returns health lost by this hit (0 if ignored). */
 	float ApplyImpact(float ImpactKmh, double NowSeconds);
 
+	/** Back to full health (the garage). Not for a wreck. */
+	void Repair() { if (!IsWrecked()) Health = Settings.MaxHealth; }
+
 	/** Damage that is not a crash (gunfire). Returns health lost. */
 	float ApplyDirect(float Amount)
 	{

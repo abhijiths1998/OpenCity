@@ -2,6 +2,8 @@
 
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Components/InputComponent.h"
+#include "UI/OCHUD.h"
 
 void AOCPlayerController::OnPossess(APawn* InPawn)
 {
@@ -14,4 +16,37 @@ void AOCPlayerController::OnPossess(APawn* InPawn)
 		}
 	}
 	Super::OnPossess(InPawn);
+}
+
+void AOCPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	if (!InputComponent)
+	{
+		return;
+	}
+	for (const FKey& Key : { EKeys::Escape, EKeys::P, EKeys::Gamepad_Special_Right })
+	{
+		InputComponent->BindKey(Key, IE_Pressed, this, &AOCPlayerController::HandlePause).bExecuteWhenPaused = true;
+	}
+	for (const FKey& Key : { EKeys::M, EKeys::Gamepad_Special_Left })
+	{
+		InputComponent->BindKey(Key, IE_Pressed, this, &AOCPlayerController::HandleMap).bExecuteWhenPaused = true;
+	}
+}
+
+void AOCPlayerController::HandlePause()
+{
+	if (AOCHUD* Hud = Cast<AOCHUD>(GetHUD()))
+	{
+		Hud->TogglePause();
+	}
+}
+
+void AOCPlayerController::HandleMap()
+{
+	if (AOCHUD* Hud = Cast<AOCHUD>(GetHUD()))
+	{
+		Hud->ToggleMap();
+	}
 }

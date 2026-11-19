@@ -325,7 +325,8 @@ void UOCMissionSubsystem::Step(float DeltaSeconds, const FOCObjectiveContext& Ct
 		Obj->End(Ctx);
 		if (Result == EOCObjectiveResult::Fail && Required[Current])
 		{
-			Finish(EOCMissionOutcome::Failed, FString::Printf(TEXT("objective %d failed: %s"), Current + 1, *Obj->GetFailReason()));
+			UE_LOG(LogOpenCity, Log, TEXT("Mission: objective %d failed"), Current + 1);
+			Finish(EOCMissionOutcome::Failed, Obj->GetFailReason().IsEmpty() ? FString(TEXT("objective failed")) : Obj->GetFailReason());
 			return;
 		}
 		// Succeeded, or an optional objective failed: move on.
@@ -380,7 +381,9 @@ void UOCMissionSubsystem::Finish(EOCMissionOutcome InOutcome, const FString& Why
 	else if (Flow && World && !Flow->IsPlayerDown())
 	{
 		Flow->ClearLines();
-		Flow->ShowBigMessage(LOCTEXT("Failed", "MISSIONE FALLITA"), FText::FromString(Why), 4.f);
+		FString Reason = Why;
+		if (!Reason.IsEmpty()) { Reason[0] = FChar::ToUpper(Reason[0]); Reason += TEXT("."); }
+		Flow->ShowBigMessage(LOCTEXT("Failed", "MISSIONE FALLITA"), FText::FromString(Reason), 4.f);
 	}
 	if (Events.IsValid())
 	{

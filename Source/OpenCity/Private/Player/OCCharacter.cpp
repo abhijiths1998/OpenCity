@@ -17,6 +17,7 @@
 #include "Player/OCInputConfig.h"
 #include "Combat/OCWeaponComponent.h"
 #include "Combat/OCCombatSettings.h"
+#include "Game/OCPlayerSettings.h"
 #include "Combat/OCHealthComponent.h"
 #include "Events/OCEventSubsystem.h"
 #include "Animation/AnimSequence.h"
@@ -286,7 +287,7 @@ void AOCCharacter::HandleMoveStopped(const FInputActionValue& Value)
 
 void AOCCharacter::HandleLook(const FInputActionValue& Value)
 {
-	const FVector2D Look = Value.Get<FVector2D>();
+	const FVector2D Look = OCSettings::Look(Value.Get<FVector2D>());
 	AddControllerYawInput(Look.X);
 	AddControllerPitchInput(Look.Y);
 }

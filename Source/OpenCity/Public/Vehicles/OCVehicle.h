@@ -74,6 +74,7 @@ public:
 
 	/** Paint and dirt for this car (traffic hands its own over when it turns physical). */
 	void SetPaint(const FLinearColor& Color, float InDirt);
+	FLinearColor GetPaint() const { return PaintColor; }
 
 	/** Pooled for traffic (M5): parked out of the world with physics off, or placed and moving. */
 	void PoolPark();

@@ -28,9 +28,13 @@
 #include "Combat/OCWeaponComponent.h"
 #include "Wanted/OCWantedSubsystem.h"
 #include "Combat/OCCombatSubsystem.h"
+#include "UI/OCHUD.h"
+#include "Game/OCSaveSubsystem.h"
+#include "Game/OCEconomySubsystem.h"
 #include "Damage/OCDamageable.h"
 #include "Player/OCInteractionComponent.h"
 #include "TimerManager.h"
+#include "Containers/Ticker.h"
 #include "Vehicles/OCMotorbike.h"
 #include "Vehicles/OCVehicle.h"
 #include "Vehicles/OCVehicleComponents.h"
@@ -629,6 +633,55 @@ namespace OCDev
 
 	FAutoConsoleCommandWithWorldAndArgs CmdHurt(TEXT("oc.dev.hurt"), TEXT("Damage the player: N."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Hurt));
 
+	/** oc.dev.ui title | pause | map | close */
+	void UiCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		AOCHUD* Hud = PC ? Cast<AOCHUD>(PC->GetHUD()) : nullptr;
+		if (!Hud)
+		{
+			UE_LOG(LogOpenCity, Display, TEXT("OCDEV ui: no OpenCity HUD"));
+			return;
+		}
+		const FString Verb = Args.Num() > 0 ? Args[0] : TEXT("close");
+		if (Verb == TEXT("title")) Hud->OpenTitle();
+		else if (Verb == TEXT("pause")) Hud->TogglePause();
+		else if (Verb == TEXT("map")) Hud->ToggleMap();
+		else Hud->CloseMenus();
+		UE_LOG(LogOpenCity, Display, TEXT("OCDEV ui %s: menu open %d, paused %d"), *Verb, Hud->IsMenuOpen(), World->IsPaused());
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdUi(TEXT("oc.dev.ui"), TEXT("Screens: title | pause | map | close."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&UiCommand));
+
+	/** oc.dev.save save Slot | load Slot | list | new */
+	void SaveCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		UOCSaveSubsystem* S = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UOCSaveSubsystem>() : nullptr;
+		if (!S) return;
+		const FString Verb = Args.Num() > 0 ? Args[0] : TEXT("list");
+		const FString Slot = Args.IsValidIndex(1) ? Args[1] : TEXT("Slot1");
+		if (Verb == TEXT("save"))
+		{
+			const FText Why = S->CanSave(World);
+			UE_LOG(LogOpenCity, Display, TEXT("OCDEV save %s: %s"), *Slot, S->Save(World, Slot) ? TEXT("ok") : *Why.ToString());
+		}
+		else if (Verb == TEXT("load"))
+		{
+			FText Error;
+			UE_LOG(LogOpenCity, Display, TEXT("OCDEV load %s: %s"), *Slot, S->Load(World, Slot, Error) ? TEXT("ok") : *Error.ToString());
+		}
+		else if (Verb == TEXT("new"))
+		{
+			S->NewGame(World);
+		}
+		for (const FString& Sl : { FString(UOCSaveSubsystem::AutosaveSlot), FString(TEXT("Slot1")), FString(TEXT("Slot2")), FString(TEXT("Slot3")) })
+		{
+			UE_LOG(LogOpenCity, Display, TEXT("OCDEV slot %s: %s"), *Sl, *S->DescribeSlot(Sl));
+		}
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdSave(TEXT("oc.dev.save"), TEXT("Saves: save Slot | load Slot | list | new."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SaveCommand));
+
 	/** Runs -ocdevscript once, on the first tick of the first game world that has begun play. */
 	void StartScript(UWorld* World, const FString& Script)
 	{
@@ -643,8 +696,8 @@ namespace OCDev
 			{
 				continue;
 			}
-			FTimerHandle Handle;
-			World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakWorld, Cmd]()
+			// Core ticker, real time: steps keep running while a menu has paused the game.
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakWorld, Cmd](float)
 			{
 				if (UWorld* W = WeakWorld.Get())
 				{
@@ -660,7 +713,8 @@ namespace OCDev
 						GEngine->Exec(W, *Cmd);
 					}
 				}
-			}), FMath::Max(0.01f, FCString::Atof(*When)), false);
+				return false; // once
+			}), FMath::Max(0.01f, FCString::Atof(*When)));
 		}
 	}
 

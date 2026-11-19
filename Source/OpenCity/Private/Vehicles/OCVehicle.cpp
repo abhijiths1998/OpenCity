@@ -1,4 +1,5 @@
 #include "Vehicles/OCVehicle.h"
+#include "Game/OCPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -650,7 +651,7 @@ void AOCVehicle::HandleHandbrakeStopped(const FInputActionValue& Value)
 
 void AOCVehicle::HandleLook(const FInputActionValue& Value)
 {
-	CameraRig->AddLookInput(Value.Get<FVector2D>());
+	CameraRig->AddLookInput(OCSettings::Look(Value.Get<FVector2D>()));
 }
 
 void AOCVehicle::HandleRadioNext(const FInputActionValue& Value)

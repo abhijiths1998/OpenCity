@@ -2,6 +2,19 @@
 
 Status: **draft, awaiting approval**.
 
+## Progress (2026-11-19)
+
+| Milestone | State |
+|---|---|
+| M0-M4 | Done (M1/M2 hands-on feel check still pending). |
+| M5 Life in the city | Pooled pedestrians (crowd sim at 4 Hz, extrapolated), flee traffic, gunfire and crime, die to gunfire and the player's car. Mass not adopted. Pop-in / hitch / 60 FPS acceptance not measured. Peds walk the road lanes (no sidewalk navigation). |
+| M6 Combat | Pistol (hitscan + tracer), ammo/reload, player health with delayed regen, wasted / respawn at the hospital. Armed NPCs (gang, police, allies) on the mannequin with death animations. No cover system, no weapon pickups, no melee. |
+| M7 Wanted | Heat 0-5 from player crimes, search zones, police dispatched per level out of view, arrest at 1, shooting from 2, busted / respawn at the questura. No police cars or roadblocks. |
+| M8 Missions | The whole 20-mission campaign of STORY.md as data (`OCMilestone -steps=m8`): markers in the world, story order, characters, waves, chase/tail/pursuer cars on the roads, dialogue, both endings. Stand-ins: no interiors (doors are reached), no cutscenes (subtitles), ferry/train are places. |
+| M9 UI | Title menu, pause menu (map, missions, save, load, settings, abandon/retry), full map with waypoint routing on the road graph, HUD (money, heat, mission, timer, minimap, health/ammo or speed, subtitles). Keyboard and gamepad. No phone (cut list). UI cost not measured. |
+| M10 Persistence | Save/load (3 slots + autosave after each mission, versioned with tests), money (rewards, fines, bills), Beppe's officina (repair + respray via the paint parameters) and ammo counter. No MetaSounds/ambient audio. |
+| M11 | Shipping package builds and runs; the 30-minute performance acceptance is not measured. |
+
 Work happens one milestone at a time. A milestone is done only when every acceptance item passes, code builds with no warnings, and the end-of-milestone report is delivered.
 
 **Size key** (rough effort for one person): S = days, M = 1 to 3 weeks, L = 1 to 2 months, XL = over 2 months.

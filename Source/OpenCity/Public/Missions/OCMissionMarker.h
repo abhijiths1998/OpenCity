@@ -16,7 +16,7 @@ class OPENCITY_API AOCMissionMarker : public AActor
 public:
 	AOCMissionMarker();
 
-	void Show(const UOCMissionData* InMission, const FVector& Ground, float RadiusCm);
+	void Show(const UOCMissionData* InMission, const FVector& Ground, float RadiusCm, const FLinearColor& Colour = FLinearColor(1.0f, 0.62f, 0.08f));
 	void Hide();
 	const UOCMissionData* GetMission() const { return Mission.Get(); }
 	bool IsShown() const { return bShown; }

@@ -145,6 +145,12 @@ void UOCVehicleDamageComponent::ApplyImpact(float ImpactKmh)
 	}
 }
 
+void UOCVehicleDamageComponent::Repair()
+{
+	Model.Repair();
+	OnDamaged.Broadcast(0.f, Model.GetHealthFraction());
+}
+
 void UOCVehicleDamageComponent::ApplyDirectDamage(float Amount)
 {
 	const bool bWasWrecked = Model.IsWrecked();

@@ -24,6 +24,8 @@ public class OpenCity : ModuleRules
 		{
 			"RHI",        // GPU frame timing for the perf camera
 			"RenderCore", // game/render thread timing for the perf camera
+			"Slate",      // HUD, menus and map (M9), built in C++
+			"SlateCore",
 		});
 	}
 }

@@ -1,6 +1,6 @@
 # OpenCity: Project Conventions
 
-Solo open-world action game. Unreal Engine 5.8.x, C++, native Linux, Vulkan SM6. Fully original: no names, assets, logos, story, characters, map or UI from any existing game, and no real brands.
+Solo open-world action game. Unreal Engine 5.9 (5.9.0 preview-1 since 2026-11-19; 5.8.x before), C++, native Linux, Vulkan SM6. Fully original: no names, assets, logos, story, characters, map or UI from any existing game, and no real brands.
 
 Read `ARCHITECTURE.md`, `ROADMAP.md`, `ART_PIPELINE.md`, `STORY.md` and `INFRA_DESIGN.md` (roads, rail, water) before making changes. World layout, mission content and radio text must follow `STORY.md`. Work on one milestone at a time, and don't start the next without approval.
 
@@ -30,6 +30,7 @@ Read `ARCHITECTURE.md`, `ROADMAP.md`, `ART_PIPELINE.md`, `STORY.md` and `INFRA_D
 | Freeze capture (sudo) | `sudo scripts/stability/install_freeze_capture.sh [--remove]` |
 | Recreate M0 test maps | `scripts/run_commandlet.sh OCMilestone -steps=m0` |
 | Rebuild M1 / M2 assets and maps | `scripts/run_commandlet.sh OCMilestone -steps=m1` (then `OCMilestone -steps=m2`) |
+| Fire input and the pistol on the player (M6) / the 20-mission campaign and its catalog (M8) | `scripts/run_commandlet.sh OCMilestone -steps=m6` / `OCMilestone -steps=m8` |
 | Verify M1 / M2 assets after reload | `scripts/run_commandlet.sh OCMilestone -steps=verify-m1` (and `OCMilestone -steps=verify-m2`) |
 | Regenerate the Marevia layout (roads, districts, water, landmarks, gates, terrain, walls, buildings, heightmap, preview) | `scripts/make_layout.sh [out_dir] [-compare=<dir>]` → `SourceArt/World/` (C++ commandlet `UOCLayoutCommandlet`, about 10 s) |
 | Rebuild the Marevia world map from SourceArt/World | `scripts/build_world.sh [--regen]` (deletes and recreates the map; needs the GPU, about 80 s with warm shaders) |
@@ -57,7 +58,7 @@ Notes:
 - DDC is the engine's local Zen server at `~/.config/Epic/UnrealEngine/Common/Zen/Data`, outside the repo and shared by all projects. The first cook compiles every shader (about 11 min); later ones reuse it.
 - `build.sh` fails on any compiler warning in project code. Tests write reports to `Saved/Automation/`.
 - Later-milestone plugins (Water, Mass, ZoneGraph, CommonUI) are absent from `OpenCity.uproject` on purpose. Add them in their milestone.
-- Scripted runtime checks: non-Shipping builds have `oc.dev.*` console commands (`status`, `goto X Y Z`, `interact`, `exitvehicle`, `drive T S B`, `impact KMH`, `radio`, `resetvehicle`, `flip`, `tilt DEG`, `spawn coupe|offroad|bike`, `unlock <Story.Mission.X | X | all>`, `progress`, `resetprogress`, `viewcar Dist Angle Height [FOV]` frames the possessed vehicle (0 = from the front), `route X0 Y0 X1 Y1 [...] [kmh=N] [quit]` autopilots the driven vehicle along the lane graph and logs STUCK/FLIPPED/OFFROUTE/NOGROUND plus a summary). `-ocdevscript="2:oc.dev.status;3:oc.dev.interact;9:quit"` runs them on a timeline and the results land in the log. Use these to verify gameplay changes headfully without input.
+- Scripted runtime checks: non-Shipping builds have `oc.dev.*` console commands (`status`, `goto X Y Z`, `interact`, `exitvehicle`, `drive T S B`, `impact KMH`, `radio`, `resetvehicle`, `flip`, `tilt DEG`, `spawn coupe|offroad|bike`, `unlock <Story.Mission.X | X | all>`, `progress`, `resetprogress`, `viewcar Dist Angle Height [FOV]` frames the possessed vehicle (0 = from the front), `route X0 Y0 X1 Y1 [...] [kmh=N] [quit]` autopilots the driven vehicle along the lane graph and logs STUCK/FLIPPED/OFFROUTE/NOGROUND plus a summary; `weapon [fire N|aimped|reload|give N]`, `combat [spawn N gang|police|ally [m]|clear]`, `hurt N`, `wanted [clear|crime murder|gunshot|...]`, `mission [list|start Name|complete|abort|retry]`, `save [save SlotN|load SlotN|new|list]`, `ui [title|pause|map|close]`, `population [gunshot X Y]`). `-ocdevscript="2:oc.dev.status;3:oc.dev.interact;9:quit"` runs them on a real-time timeline (it keeps running while a menu pauses the game) and the results land in the log; a scripted run skips the title menu (so does `-nomenu`). Use these to verify gameplay changes headfully without input.
 - World checks: `oc.dev.viewfrom X Y Z Pitch Yaw [FOV]` places a camera (cm); `oc.dev.ground X Y` logs terrain height at layout metres. World Partition streams around the *camera*, so for overview shots first run `wp.Runtime.OverrideRuntimeLoadingRange -grid=MainPartition -range=600000` (not via `-dpcvars`: that crashes at startup).
 - `oc.dev.viewfrom` freezes the player character until `oc.dev.viewfrom off`, so it doesn't fall through ground that unloads while the camera is away.
 - Landscapes must be built with a GPU renderer (`OC_PY_RENDER=1` adds `-AllowCommandletRendering`). Without it collision gets the heights but the terrain renders flat.

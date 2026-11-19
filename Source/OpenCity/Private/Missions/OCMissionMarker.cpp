@@ -29,7 +29,7 @@ AOCMissionMarker::AOCMissionMarker()
 	SetActorHiddenInGame(true);
 }
 
-void AOCMissionMarker::Show(const UOCMissionData* InMission, const FVector& Ground, float RadiusCm)
+void AOCMissionMarker::Show(const UOCMissionData* InMission, const FVector& Ground, float RadiusCm, const FLinearColor& Colour)
 {
 	Mission = InMission;
 	bShown = true;
@@ -43,7 +43,7 @@ void AOCMissionMarker::Show(const UOCMissionData* InMission, const FVector& Grou
 	{
 		if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0))
 		{
-			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.62f, 0.08f));
+			M->SetVectorParameterValue(TEXT("Color"), Colour);
 		}
 	}
 	SetActorHiddenInGame(false);

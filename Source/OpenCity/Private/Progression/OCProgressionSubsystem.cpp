@@ -282,3 +282,10 @@ void UOCProgressionSubsystem::ApplyToWorld(UWorld* World) const
 	}
 	UE_LOG(LogOpenCity, Display, TEXT("Progression: %s has %d of %d areas and gates open"), *World->GetName(), Open, UnlockData->Areas.Num());
 }
+
+void UOCProgressionSubsystem::SetCompletedMilestones(const FGameplayTagContainer& Milestones)
+{
+	Completed = Milestones;
+	UE_LOG(LogOpenCity, Display, TEXT("Progression: loaded %d milestones"), Completed.Num());
+	ApplyToCurrentWorld();
+}

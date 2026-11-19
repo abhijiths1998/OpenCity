@@ -70,6 +70,8 @@ public:
 	void ApplyImpact(float ImpactKmh);
 	/** Gunfire and other non-crash damage (health points). */
 	void ApplyDirectDamage(float Amount);
+	/** Full health again (the garage); not for a wreck. */
+	void Repair();
 
 	FOCOnVehicleDamaged OnDamaged;
 	FOCOnVehicleWrecked OnWrecked;

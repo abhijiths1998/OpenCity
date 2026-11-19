@@ -143,12 +143,12 @@ EOCObjectiveResult UOCObjective::Advance(float DeltaSeconds, const FOCObjectiveC
 		if (FailAtHeatLevel > 0 && Ctx.HeatLevel >= FailAtHeatLevel)
 		{
 			Result = EOCObjectiveResult::Fail;
-			FailReason = FString::Printf(TEXT("drew police attention (heat %d)"), Ctx.HeatLevel);
+			FailReason = TEXT("you drew police attention");
 		}
 		else if (TimeLimitSeconds > 0.f && ActiveSeconds > TimeLimitSeconds)
 		{
 			Result = EOCObjectiveResult::Fail;
-			FailReason = FString::Printf(TEXT("out of time (%.0f s)"), TimeLimitSeconds);
+			FailReason = TEXT("out of time");
 		}
 	}
 	if (Result == EOCObjectiveResult::Succeed) Succeed();

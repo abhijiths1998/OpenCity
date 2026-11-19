@@ -46,6 +46,8 @@ public:
 	void ResetProgress();
 
 	const FGameplayTagContainer& GetCompletedMilestones() const { return Completed; }
+	/** Load a save: exactly these milestones complete, and the world updated to match. */
+	void SetCompletedMilestones(const FGameplayTagContainer& Milestones);
 	TArray<FGameplayTag> GetScheduledMilestones() const { return Schedule.AllMilestones(); }
 
 	/** Closed gates as road graph gate names, for pathing (traffic, mission routes). */
