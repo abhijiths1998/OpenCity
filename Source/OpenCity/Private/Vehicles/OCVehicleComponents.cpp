@@ -145,6 +145,22 @@ void UOCVehicleDamageComponent::ApplyImpact(float ImpactKmh)
 	}
 }
 
+void UOCVehicleDamageComponent::ApplyDirectDamage(float Amount)
+{
+	const bool bWasWrecked = Model.IsWrecked();
+	const float Lost = Model.ApplyDirect(Amount);
+	if (Lost <= 0.f)
+	{
+		return;
+	}
+	OnDamaged.Broadcast(Lost, Model.GetHealthFraction());
+	if (!bWasWrecked && Model.IsWrecked())
+	{
+		UE_LOG(LogOpenCity, Log, TEXT("%s: wrecked by gunfire"), *GetNameSafe(GetOwner()));
+		OnWrecked.Broadcast();
+	}
+}
+
 // --- Radio --------------------------------------------------------------------
 
 UOCRadioComponent::UOCRadioComponent()

@@ -1,5 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "Combat/OCAmmo.h"
+#include "Combat/OCCombatBrain.h"
+#include "Combat/OCHealth.h"
 #include "Population/OCCrowdSim.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -76,4 +78,109 @@ bool FOCOCDamageThroughCrowdSimTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOCOCHealthTest, "OpenCity.Core.Combat.Health", OCCombatTest::Flags)
+
+bool FOCOCHealthTest::RunTest(const FString& Parameters)
+{
+	FOCHealth H;
+	H.Reset(100.f);
+	TestEqual(TEXT("Full"), H.Fraction(), 1.f);
+	TestEqual(TEXT("Damage taken"), H.Apply(30.f, 10.0), 30.f);
+	H.Regen(1.f, 12.0, 5.f, 10.f, 0.6f);
+	TestEqual(TEXT("No regen right after a hit"), H.Current, 70.f);
+	H.Regen(1.f, 16.0, 5.f, 10.f, 0.6f);
+	TestEqual(TEXT("No regen above the cap"), H.Current, 70.f);
+	H.Apply(30.f, 20.0);
+	H.Regen(2.f, 26.0, 5.f, 10.f, 0.6f);
+	TestEqual(TEXT("Regen after the delay"), H.Current, 60.f);
+	H.Regen(10.f, 40.0, 5.f, 10.f, 0.6f);
+	TestEqual(TEXT("Regen stops at the cap"), H.Current, 60.f);
+	TestEqual(TEXT("Overkill only loses what is left"), H.Apply(500.f, 50.0), 60.f);
+	TestTrue(TEXT("Dead"), H.IsDead());
+	TestEqual(TEXT("Dead takes nothing"), H.Apply(5.f, 51.0), 0.f);
+	H.Heal(50.f);
+	TestTrue(TEXT("Dead does not heal"), H.IsDead());
+	H.Reset(150.f);
+	TestEqual(TEXT("Reset to the new max"), H.Current, 150.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOCOCCombatBrainTest, "OpenCity.Core.Combat.Brain", OCCombatTest::Flags)
+
+bool FOCOCCombatBrainTest::RunTest(const FString& Parameters)
+{
+	FOCCombatBrainParams Params;
+	FOCCombatBrain B;
+	bool bFire = false;
+	FOCCombatPerception P;
+	P.DistanceCm = 1500.0;
+	P.bLineOfSight = true;
+	P.Now = 0.0;
+	TestTrue(TEXT("Not hostile: idle"), B.Decide(P, Params, bFire) == EOCCombatAction::Idle && !bFire);
+
+	P.bHostile = true;
+	TestTrue(TEXT("Hostile at mid range: hold"), B.Decide(P, Params, bFire) == EOCCombatAction::Hold);
+	TestFalse(TEXT("No shot before the reaction time"), bFire);
+	P.Now = 1.0;
+	B.Decide(P, Params, bFire);
+	TestTrue(TEXT("Fires after reacting"), bFire);
+	P.Now = 1.5;
+	B.Decide(P, Params, bFire);
+	TestFalse(TEXT("Paced by the fire interval"), bFire);
+	P.Now = 2.2;
+	B.Decide(P, Params, bFire);
+	TestTrue(TEXT("Fires again after the interval"), bFire);
+
+	P.bLineOfSight = false;
+	TestTrue(TEXT("Lost sight: go looking"), B.Decide(P, Params, bFire) == EOCCombatAction::Approach && !bFire);
+	P.bLineOfSight = true;
+	P.Now = 2.3;
+	B.Decide(P, Params, bFire);
+	TestFalse(TEXT("Seeing again needs a fresh reaction"), bFire);
+
+	P.DistanceCm = 300.0;
+	TestTrue(TEXT("Too close: back off"), B.Decide(P, Params, bFire) == EOCCombatAction::Retreat);
+	P.DistanceCm = 6000.0;
+	P.Now = 10.0;
+	TestTrue(TEXT("Far: close in"), B.Decide(P, Params, bFire) == EOCCombatAction::Approach);
+	TestFalse(TEXT("No shots beyond engage range"), bFire);
+
+	FOCCombatBrain Cop;
+	FOCCombatPerception C;
+	C.bArrestOnly = true;
+	C.bLineOfSight = true;
+	C.DistanceCm = 1000.0;
+	TestTrue(TEXT("Heat 1 police walk up"), Cop.Decide(C, Params, bFire) == EOCCombatAction::Approach && !bFire);
+	C.DistanceCm = 200.0;
+	TestTrue(TEXT("Close enough: arrest"), Cop.Decide(C, Params, bFire) == EOCCombatAction::Arrest);
+
+	TestTrue(TEXT("Close and still hits more than far and moving"),
+		FOCCombatBrain::HitChance(500.0, 0.0, 1.0) > FOCCombatBrain::HitChance(4000.0, 1500.0, 1.0));
+	TestTrue(TEXT("Hit chance stays in range"), FOCCombatBrain::HitChance(100000.0, 99999.0, 0.0) >= 0.05f && FOCCombatBrain::HitChance(0.0, 0.0, 10.0) <= 0.9f);
+	return true;
+}
+
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Economy/OCWallet.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOCOCWalletTest, "OpenCity.Core.Economy.Wallet", OCCombatTest::Flags)
+
+bool FOCOCWalletTest::RunTest(const FString& Parameters)
+{
+	FOCWallet W;
+	W.Earn(500);
+	W.Earn(-50);
+	TestEqual(TEXT("Earned"), W.Money, (int64)500);
+	TestFalse(TEXT("Can't pay more than you have"), W.Pay(800));
+	TestEqual(TEXT("Failed payment takes nothing"), W.Money, (int64)500);
+	TestTrue(TEXT("Pays"), W.Pay(200));
+	TestEqual(TEXT("Paid"), W.Money, (int64)300);
+	TestEqual(TEXT("Fines take only what is there"), W.Take(1000), (int64)300);
+	TestEqual(TEXT("Never negative"), W.Money, (int64)0);
+	TestEqual(TEXT("Lifetime earnings kept"), W.TotalEarned, (int64)500);
+	return true;
+}
 #endif

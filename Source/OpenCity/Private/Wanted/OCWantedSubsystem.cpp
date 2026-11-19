@@ -164,3 +164,27 @@ void UOCWantedSubsystem::ExpireZones(float Now)
 {
 	SearchZones.RemoveAll([Now](const FOCSearchZone& Z) { return Now > Z.ExpiresAt; });
 }
+
+void UOCWantedSubsystem::ReportSighting(const FVector& Location)
+{
+	if (HeatLevel == EOCHeatLevel::None)
+	{
+		return;
+	}
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	// Keep one sighting zone that follows the player rather than piling up zones.
+	if (!SearchZones.IsEmpty() && FVector::DistSquared2D(SearchZones.Last().Center, Location) < FMath::Square(SearchRadiusCm * 0.5f))
+	{
+		SearchZones.Last().Center = Location;
+		SearchZones.Last().ExpiresAt = FMath::Max(SearchZones.Last().ExpiresAt, Now + SightingSeconds);
+	}
+	else
+	{
+		FOCSearchZone Zone;
+		Zone.Center = Location;
+		Zone.RadiusCm = SearchRadiusCm;
+		Zone.ExpiresAt = Now + SightingSeconds;
+		SearchZones.Add(Zone);
+	}
+	DecayAccum = 0.f;
+}

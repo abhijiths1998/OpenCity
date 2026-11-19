@@ -5,7 +5,7 @@
 #include "Player/OCLocomotion.h"
 #include "OCCharacterAnimInstance.generated.h"
 
-class AOCCharacter;
+class ACharacter;
 class UCharacterMovementComponent;
 
 /**
@@ -54,6 +54,6 @@ protected:
 	EOCGait OCGait = EOCGait::Jog;
 
 private:
-	TWeakObjectPtr<AOCCharacter> Character;
+	TWeakObjectPtr<ACharacter> Character;
 	TWeakObjectPtr<UCharacterMovementComponent> Movement;
 };

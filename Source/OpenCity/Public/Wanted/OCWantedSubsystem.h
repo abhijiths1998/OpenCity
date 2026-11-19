@@ -45,6 +45,9 @@ public:
 	void ReportCrime(EOCrime Crime, const FVector& Location, const AActor* Instigator,
 		float Severity = 1.f);
 
+	/** Police can see the player at Location: the search stays live there (heat does not decay). */
+	void ReportSighting(const FVector& Location);
+
 	/** Player escapes: clear heat and search zones. */
 	void ClearHeat();
 
@@ -83,6 +86,10 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Wanted", meta = (ClampMin = "0", Units = "s"))
 	float SearchSeconds = 60.f;
+
+	/** After the police lose sight of you, they keep searching there this long. */
+	UPROPERTY(EditDefaultsOnly, Category = "Wanted", meta = (ClampMin = "0", Units = "s"))
+	float SightingSeconds = 20.f;
 
 	TWeakObjectPtr<UOCEventSubsystem> Events;
 	TMap<EOCrime, float> LastCrimeTime;

@@ -33,7 +33,7 @@ public:
 	bool StartMission(UOCMissionData* Mission);
 
 	/** Give up the current mission (counts as failed). */
-	void AbortMission();
+	void AbortMission(const TCHAR* Why = TEXT("aborted"));
 
 	/** After a failure: resume from the checkpoint if it was reached, else from the start. */
 	bool RetryFromCheckpoint();

@@ -4,7 +4,10 @@
 #include "GameFramework/Character.h"
 #include "Player/OCLocomotion.h"
 #include "Combat/OCWeaponComponent.h"
+#include "Damage/OCDamageable.h"
 #include "OCCharacter.generated.h"
+
+class UOCHealthComponent;
 
 class UAnimInstance;
 class UCameraComponent;
@@ -23,11 +26,26 @@ struct FInputActionValue;
  * No Tick: locomotion is re-evaluated only when input or movement state changes.
  */
 UCLASS()
-class OPENCITY_API AOCCharacter : public ACharacter
+class OPENCITY_API AOCCharacter : public ACharacter, public IOCDamageable
 {
 	GENERATED_BODY()
 
 public:
+	// IOCDamageable: the player's health (UOCHealthComponent). At zero the player goes down and
+	// Event.Player.Wasted is published; UOCGameFlowSubsystem brings them back.
+	virtual bool ApplyDamage(float Amount, const FVector& Impulse, const AActor* Instigator) override;
+	virtual float GetHealthFraction() const override;
+	virtual bool IsDead() const override;
+
+	UOCHealthComponent* GetHealth() const { return Health; }
+	UOCWeaponComponent* GetWeapon() const { return Weapon; }
+
+	/** Down (wasted or busted): no input, death animation (wasted) or hands up (busted). */
+	void GoDown(bool bPlayDeath);
+	/** Back on your feet at Where, full health, armed. */
+	void Revive(const FVector& Where, const FRotator& Facing);
+	bool IsDown() const { return bDown; }
+
 	AOCCharacter(const FObjectInitializer& ObjectInitializer);
 
 	UFUNCTION(BlueprintPure, Category = "OpenCity|Locomotion")
@@ -69,6 +87,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "OpenCity|Combat")
 	TObjectPtr<UOCWeaponComponent> Weapon;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "OpenCity|Combat")
+	TObjectPtr<UOCHealthComponent> Health;
+
 	UPROPERTY(EditDefaultsOnly, Category = "OpenCity|Input")
 	TObjectPtr<UOCInputConfig> InputConfig;
 
@@ -86,6 +107,8 @@ protected:
 
 private:
 	void ApplyArt();
+	void HandleDied(const AActor* Killer);
+	bool bDown = false;
 	void AddMappingContext(const UInputMappingContext* Context, int32 Priority) const;
 	void RemoveMappingContext(const UInputMappingContext* Context) const;
 	void UpdateLocomotion();

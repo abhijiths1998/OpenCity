@@ -23,6 +23,9 @@ namespace OCEventTags
 	const FGameplayTag& Murder()          { static FGameplayTag T; return Cached(T, TEXT("Event.Crime.Murder")); }
 	const FGameplayTag& VehicleTheft()    { static FGameplayTag T; return Cached(T, TEXT("Event.Crime.VehicleTheft")); }
 	const FGameplayTag& RecklessDriving() { static FGameplayTag T; return Cached(T, TEXT("Event.Crime.RecklessDriving")); }
+	const FGameplayTag& PlayerWasted()    { static FGameplayTag T; return Cached(T, TEXT("Event.Player.Wasted")); }
+	const FGameplayTag& PlayerBusted()    { static FGameplayTag T; return Cached(T, TEXT("Event.Player.Busted")); }
+	const FGameplayTag& MissionEnded()    { static FGameplayTag T; return Cached(T, TEXT("Event.Mission.Ended")); }
 }
 
 bool UOCEventSubsystem::ShouldCreateSubsystem(UObject* Outer) const

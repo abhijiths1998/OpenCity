@@ -37,6 +37,15 @@ struct OPENCITYCORE_API FOCVehicleDamageModel
 	/** Feed one hit. Returns health lost by this hit (0 if ignored). */
 	float ApplyImpact(float ImpactKmh, double NowSeconds);
 
+	/** Damage that is not a crash (gunfire). Returns health lost. */
+	float ApplyDirect(float Amount)
+	{
+		if (IsWrecked() || Amount <= 0.f) return 0.f;
+		const float Lost = FMath::Min(Health, Amount);
+		Health -= Lost;
+		return Lost;
+	}
+
 	float GetHealth() const { return Health; }
 	float GetHealthFraction() const;
 	bool IsWrecked() const { return Health <= 0.f; }

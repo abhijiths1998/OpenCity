@@ -27,6 +27,8 @@
 #include "Population/OCPedestrian.h"
 #include "Combat/OCWeaponComponent.h"
 #include "Wanted/OCWantedSubsystem.h"
+#include "Combat/OCCombatSubsystem.h"
+#include "Damage/OCDamageable.h"
 #include "Player/OCInteractionComponent.h"
 #include "TimerManager.h"
 #include "Vehicles/OCMotorbike.h"
@@ -578,6 +580,45 @@ namespace OCDev
 
 	FAutoConsoleCommandWithWorldAndArgs CmdWanted(TEXT("oc.dev.wanted"), TEXT("Wanted: status | clear | crime <gunshot|assault|murder|theft|reckless>."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&WantedCommand));
+
+	/** oc.dev.combat [stats] | spawn N [gang|police|ally] [dist_m] | clear */
+	void CombatCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		UOCCombatSubsystem* Combat = World ? World->GetSubsystem<UOCCombatSubsystem>() : nullptr;
+		APawn* P = PlayerPawn(World);
+		if (!Combat || !P) return;
+		const FString Verb = Args.Num() > 0 ? Args[0] : TEXT("stats");
+		if (Verb == TEXT("spawn"))
+		{
+			const int32 N = Args.IsValidIndex(1) ? FCString::Atoi(*Args[1]) : 3;
+			const FString F = Args.IsValidIndex(2) ? Args[2] : TEXT("gang");
+			const EOCFaction Faction = F == TEXT("police") ? EOCFaction::Police : F == TEXT("ally") ? EOCFaction::Ally : EOCFaction::Gang;
+			const float Dist = Args.IsValidIndex(3) ? FCString::Atof(*Args[3]) * 100.f : 1500.f;
+			const FVector Fwd = P->GetActorForwardVector().GetSafeNormal2D();
+			Combat->SpawnGroup(TEXT("Dev"), Faction, P->GetActorLocation() + Fwd * Dist, N, 500.f, TEXT("Dev"));
+		}
+		else if (Verb == TEXT("clear"))
+		{
+			Combat->DespawnAll();
+		}
+		const IOCDamageable* D = Cast<IOCDamageable>(P);
+		UE_LOG(LogOpenCity, Display, TEXT("OCDEV %s; player health %.0f%%"), *Combat->DescribeStats(), D ? D->GetHealthFraction() * 100.f : -1.f);
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdCombat(TEXT("oc.dev.combat"), TEXT("Combat: stats | spawn N [gang|police|ally] [dist_m] | clear."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CombatCommand));
+
+	/** oc.dev.hurt N: damage the player pawn. */
+	void Hurt(const TArray<FString>& Args, UWorld* World)
+	{
+		if (IOCDamageable* D = Cast<IOCDamageable>(PlayerPawn(World)))
+		{
+			D->ApplyDamage(Args.IsValidIndex(0) ? FCString::Atof(*Args[0]) : 50.f, FVector::ZeroVector, nullptr);
+			UE_LOG(LogOpenCity, Display, TEXT("OCDEV hurt: health %.0f%%"), D->GetHealthFraction() * 100.f);
+		}
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdHurt(TEXT("oc.dev.hurt"), TEXT("Damage the player: N."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Hurt));
 
 	/** Runs -ocdevscript once, on the first tick of the first game world that has begun play. */
 	void StartScript(UWorld* World, const FString& Script)

@@ -4,6 +4,7 @@
 #include "WheeledVehiclePawn.h"
 #include "Interaction/OCInteractable.h"
 #include "Vehicles/OCDrivable.h"
+#include "Damage/OCDamageable.h"
 #include "OCVehicle.generated.h"
 
 class UCameraComponent;
@@ -24,11 +25,16 @@ struct FInputActionValue;
  * No Tick: input, hits and a short exit timer drive everything.
  */
 UCLASS()
-class OPENCITY_API AOCVehicle : public AWheeledVehiclePawn, public IOCInteractable, public IOCDrivable
+class OPENCITY_API AOCVehicle : public AWheeledVehiclePawn, public IOCInteractable, public IOCDrivable, public IOCDamageable
 {
 	GENERATED_BODY()
 
 public:
+	// IOCDamageable: gunfire wears the car down (crashes go through the damage component's hit events).
+	virtual bool ApplyDamage(float Amount, const FVector& Impulse, const AActor* Instigator) override;
+	virtual float GetHealthFraction() const override;
+	virtual bool IsDead() const override { return IsWrecked(); }
+
 	AOCVehicle(const FObjectInitializer& ObjectInitializer);
 
 	// IOCInteractable

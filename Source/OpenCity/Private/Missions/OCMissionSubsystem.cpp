@@ -181,11 +181,11 @@ void UOCMissionSubsystem::Finish(EOCMissionOutcome InOutcome, const FString& Why
 	OnMissionEnded.Broadcast(ActiveMission, InOutcome);
 }
 
-void UOCMissionSubsystem::AbortMission()
+void UOCMissionSubsystem::AbortMission(const TCHAR* Why)
 {
 	if (IsMissionActive())
 	{
-		Finish(EOCMissionOutcome::Failed, TEXT("aborted"));
+		Finish(EOCMissionOutcome::Failed, Why);
 	}
 }
 

@@ -737,3 +737,18 @@ void AOCVehicle::PoolUnpark(const FTransform& Where, const FVector& Velocity)
 		M->WakeAllRigidBodies();
 	}
 }
+
+bool AOCVehicle::ApplyDamage(float Amount, const FVector& Impulse, const AActor* Instigator)
+{
+	if (!Damage || IsWrecked() || Amount <= 0.f)
+	{
+		return false;
+	}
+	Damage->ApplyDirectDamage(Amount);
+	return true;
+}
+
+float AOCVehicle::GetHealthFraction() const
+{
+	return Damage ? Damage->GetHealthFraction() : 1.f;
+}

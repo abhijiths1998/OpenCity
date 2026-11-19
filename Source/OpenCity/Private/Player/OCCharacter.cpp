@@ -16,6 +16,10 @@
 #include "Player/OCInteractionComponent.h"
 #include "Player/OCInputConfig.h"
 #include "Combat/OCWeaponComponent.h"
+#include "Combat/OCCombatSettings.h"
+#include "Combat/OCHealthComponent.h"
+#include "Events/OCEventSubsystem.h"
+#include "Animation/AnimSequence.h"
 
 AOCCharacter::AOCCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -59,6 +63,7 @@ AOCCharacter::AOCCharacter(const FObjectInitializer& ObjectInitializer)
 	CameraRig = CreateDefaultSubobject<UOCCameraRigComponent>(TEXT("CameraRig"));
 	Interaction = CreateDefaultSubobject<UOCInteractionComponent>(TEXT("Interaction"));
 	Weapon = CreateDefaultSubobject<UOCWeaponComponent>(TEXT("Weapon"));
+	Health = CreateDefaultSubobject<UOCHealthComponent>(TEXT("Health"));
 }
 
 void AOCCharacter::ApplyArt()
@@ -85,6 +90,7 @@ void AOCCharacter::PostInitializeComponents()
 	ApplyArt();
 	GetCharacterMovement()->MaxWalkSpeedCrouched = LocomotionSettings.CrouchSpeed;
 	CameraRig->Initialize(CameraBoom, FollowCamera);
+	Health->OnDied.AddUObject(this, &AOCCharacter::HandleDied);
 	UpdateLocomotion();
 }
 
@@ -371,3 +377,86 @@ void AOCCharacter::HandleFireStopped(const FInputActionValue& Value)
 	if (Weapon) Weapon->StopFire();
 }
 
+
+bool AOCCharacter::ApplyDamage(float Amount, const FVector& Impulse, const AActor* Instigator)
+{
+	if (bDown || !Health)
+	{
+		return false;
+	}
+	return Health->TakeDamage(Amount, Instigator);
+}
+
+float AOCCharacter::GetHealthFraction() const
+{
+	return Health ? Health->GetFraction() : 1.f;
+}
+
+bool AOCCharacter::IsDead() const
+{
+	return bDown || (Health && Health->IsDead());
+}
+
+void AOCCharacter::HandleDied(const AActor* Killer)
+{
+	GoDown(/*bPlayDeath*/ true);
+	if (UOCEventSubsystem* Events = GetWorld() ? GetWorld()->GetSubsystem<UOCEventSubsystem>() : nullptr)
+	{
+		Events->Publish(OCEventTags::PlayerWasted(), GetActorLocation(), Killer, 1.f);
+	}
+}
+
+void AOCCharacter::GoDown(bool bPlayDeath)
+{
+	if (bDown)
+	{
+		return;
+	}
+	bDown = true;
+	if (Weapon)
+	{
+		Weapon->StopFire();
+	}
+	Intent.Reset();
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PC);
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	if (bPlayDeath)
+	{
+		const TArray<TSoftObjectPtr<UAnimSequence>>& Anims = GetDefault<UOCCombatSettings>()->DeathAnims;
+		if (!Anims.IsEmpty())
+		{
+			if (UAnimSequence* Anim = Anims[FMath::RandRange(0, Anims.Num() - 1)].LoadSynchronous())
+			{
+				GetMesh()->PlayAnimation(Anim, /*bLooping*/ false);
+			}
+		}
+	}
+	UE_LOG(LogOpenCity, Log, TEXT("%s: down (%s)"), *GetName(), bPlayDeath ? TEXT("wasted") : TEXT("busted"));
+}
+
+void AOCCharacter::Revive(const FVector& Where, const FRotator& Facing)
+{
+	SetActorLocationAndRotation(Where, FRotator(0.f, Facing.Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	if (AController* C = GetController())
+	{
+		C->SetControlRotation(FRotator(-10.f, Facing.Yaw, 0.f));
+	}
+	GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	if (BodyAnimClass)
+	{
+		GetMesh()->SetAnimInstanceClass(BodyAnimClass);
+	}
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	Health->ResetHealth();
+	bDown = false;
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		EnableInput(PC);
+	}
+	UpdateLocomotion();
+	UE_LOG(LogOpenCity, Log, TEXT("%s: back on their feet at %s"), *GetName(), *Where.ToCompactString());
+}

@@ -32,6 +32,9 @@ namespace OCEventTags
 	OPENCITY_API const FGameplayTag& Murder();
 	OPENCITY_API const FGameplayTag& VehicleTheft();
 	OPENCITY_API const FGameplayTag& RecklessDriving();
+	OPENCITY_API const FGameplayTag& PlayerWasted();
+	OPENCITY_API const FGameplayTag& PlayerBusted();
+	OPENCITY_API const FGameplayTag& MissionEnded();
 }
 
 /** Tag-based gameplay events: crimes, deaths, objective signals.

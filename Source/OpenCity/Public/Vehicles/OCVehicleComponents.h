@@ -68,6 +68,8 @@ public:
 
 	/** For tests and debugging: apply an impact directly. */
 	void ApplyImpact(float ImpactKmh);
+	/** Gunfire and other non-crash damage (health points). */
+	void ApplyDirectDamage(float Amount);
 
 	FOCOnVehicleDamaged OnDamaged;
 	FOCOnVehicleWrecked OnWrecked;
