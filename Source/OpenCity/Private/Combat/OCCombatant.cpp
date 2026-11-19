@@ -30,6 +30,7 @@ namespace OCCombatant
 		{
 		case EOCFaction::Police: return FLinearColor(0.03f, 0.06f, 0.25f);  // navy
 		case EOCFaction::Ally:   return FLinearColor(0.55f, 0.45f, 0.25f);  // sand
+		case EOCFaction::Civilian: return FLinearColor(0.3f, 0.3f, 0.3f);  // grey
 		default:                 return FLinearColor(0.35f, 0.04f, 0.04f);  // oxblood
 		}
 	}
@@ -185,7 +186,7 @@ void AOCCombatant::Think()
 	{
 		Action = EOCCombatAction::Idle; // waits at its post until the player comes
 	}
-	if (Faction == EOCFaction::Ally)
+	if (Faction == EOCFaction::Ally || Faction == EOCFaction::Civilian)
 	{
 		Action = bFollowPlayer && Dist > 500.0 ? EOCCombatAction::Approach : EOCCombatAction::Idle;
 	}

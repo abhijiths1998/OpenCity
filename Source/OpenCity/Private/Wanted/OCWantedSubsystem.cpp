@@ -188,3 +188,20 @@ void UOCWantedSubsystem::ReportSighting(const FVector& Location)
 	}
 	DecayAccum = 0.f;
 }
+
+void UOCWantedSubsystem::ForceHeatLevel(int32 Level, const FVector& Location)
+{
+	if (Level <= 0)
+	{
+		ClearHeat();
+		return;
+	}
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	FOCSearchZone Zone;
+	Zone.Center = Location;
+	Zone.RadiusCm = SearchRadiusCm;
+	Zone.ExpiresAt = Now + SearchSeconds;
+	SearchZones.Add(Zone);
+	DecayAccum = 0.f;
+	SetHeat((float)FMath::Clamp(Level, 0, 5), TEXT("mission"));
+}

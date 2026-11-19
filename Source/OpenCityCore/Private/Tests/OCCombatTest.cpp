@@ -122,20 +122,20 @@ bool FOCOCCombatBrainTest::RunTest(const FString& Parameters)
 	P.bHostile = true;
 	TestTrue(TEXT("Hostile at mid range: hold"), B.Decide(P, Params, bFire) == EOCCombatAction::Hold);
 	TestFalse(TEXT("No shot before the reaction time"), bFire);
-	P.Now = 1.0;
-	B.Decide(P, Params, bFire);
-	TestTrue(TEXT("Fires after reacting"), bFire);
 	P.Now = 1.5;
 	B.Decide(P, Params, bFire);
+	TestTrue(TEXT("Fires after reacting"), bFire);
+	P.Now = 2.0;
+	B.Decide(P, Params, bFire);
 	TestFalse(TEXT("Paced by the fire interval"), bFire);
-	P.Now = 2.2;
+	P.Now = 2.7;
 	B.Decide(P, Params, bFire);
 	TestTrue(TEXT("Fires again after the interval"), bFire);
 
 	P.bLineOfSight = false;
 	TestTrue(TEXT("Lost sight: go looking"), B.Decide(P, Params, bFire) == EOCCombatAction::Approach && !bFire);
 	P.bLineOfSight = true;
-	P.Now = 2.3;
+	P.Now = 2.8;
 	B.Decide(P, Params, bFire);
 	TestFalse(TEXT("Seeing again needs a fresh reaction"), bFire);
 

@@ -17,6 +17,7 @@ enum class EOCFaction : uint8
 	Gang,     // Salvi's and Rocco's men: shoot the player on sight
 	Police,   // react to the wanted level: arrest at 1, shoot from 2
 	Ally,     // story characters with the player: never shoot him
+	Civilian, // story characters who don't fight (Dario at the end, Salvi cornered)
 };
 
 /**

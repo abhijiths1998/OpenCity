@@ -18,7 +18,7 @@ struct FOCCombatBrainParams
 	double PreferredMinCm = 700.0;     // backs off when closer
 	double PreferredMaxCm = 2200.0;    // closes in when further
 	double ArrestRangeCm = 250.0;
-	double ReactionSeconds = 0.7;      // from first seeing the player to the first shot
+	double ReactionSeconds = 1.2;      // from first seeing the player to the first shot
 	double FireIntervalSeconds = 1.1;
 };
 
@@ -76,7 +76,7 @@ struct FOCCombatBrain
 	/** Chance a shot hits: worse with distance and a fast target, better the longer it has aimed. */
 	static float HitChance(double DistanceCm, double TargetSpeedCmS, double SecondsAimed)
 	{
-		const double C = 0.8 - DistanceCm / 9000.0 - TargetSpeedCmS / 3000.0 + FMath::Min(SecondsAimed, 4.0) * 0.04;
+		const double C = 0.55 - DistanceCm / 9000.0 - TargetSpeedCmS / 3000.0 + FMath::Min(SecondsAimed, 4.0) * 0.04;
 		return (float)FMath::Clamp(C, 0.05, 0.9);
 	}
 };

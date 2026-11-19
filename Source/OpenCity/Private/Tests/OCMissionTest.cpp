@@ -175,40 +175,61 @@ bool FOCMissionFlowTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOCMissionAssetsTest, "OpenCity.Core.Missions.Data.StoryAssets", OCMissionTest::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOCMissionAssetsTest, "OpenCity.Core.Missions.Data.Campaign", OCMissionTest::Flags)
 
 bool FOCMissionAssetsTest::RunTest(const FString& Parameters)
 {
 	const UOCAreaUnlockData* Unlocks = LoadObject<UOCAreaUnlockData>(nullptr, TEXT("/Game/Core/Progression/DA_AreaUnlocks.DA_AreaUnlocks"));
 	TestNotNull(TEXT("DA_AreaUnlocks loads"), Unlocks);
-
-	for (const TCHAR* Name : { TEXT("Funerale"), TEXT("StradaCostiera"), TEXT("LaFornace") })
+	const UOCMissionCatalog* Catalog = GetDefault<UOCMissionSettings>()->Catalog.LoadSynchronous();
+	if (!TestNotNull(TEXT("Mission catalog loads"), Catalog))
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Missions/DA_Mission_%s.DA_Mission_%s"), Name, Name);
-		const UOCMissionData* Mission = LoadObject<UOCMissionData>(nullptr, *Path);
-		if (!TestNotNull(*FString::Printf(TEXT("%s loads"), Name), Mission))
+		return false;
+	}
+	TestEqual(TEXT("The whole campaign"), Catalog->Missions.Num(), 20);
+
+	// Milestones done once each mission in order is done (what the next one may require).
+	FGameplayTagContainer Done;
+	int32 LastIndex = 0;
+	for (const UOCMissionData* Mission : Catalog->Missions)
+	{
+		if (!TestNotNull(TEXT("Mission set"), Mission))
 		{
 			continue;
 		}
-		TestTrue(*FString::Printf(TEXT("%s completes a milestone"), Name), Mission->CompletesMilestone.IsValid());
-		TestTrue(*FString::Printf(TEXT("%s has objectives"), Name), Mission->Objectives.Num() > 0);
-		TestTrue(*FString::Printf(TEXT("%s checkpoint is an objective"), Name), Mission->Objectives.IsValidIndex(Mission->CheckpointObjectiveIndex));
+		const FString Name = Mission->GetName();
+		TestTrue(*FString::Printf(TEXT("%s in story order"), *Name), Mission->StoryIndex > LastIndex);
+		LastIndex = Mission->StoryIndex;
+		TestTrue(*FString::Printf(TEXT("%s completes a milestone"), *Name), Mission->CompletesMilestone.IsValid());
+		TestTrue(*FString::Printf(TEXT("%s has a start marker"), *Name), !Mission->StartLocation.IsNearlyZero());
+		TestTrue(*FString::Printf(TEXT("%s: its prerequisite is done by an earlier mission"), *Name),
+			!Mission->RequiredMilestone.IsValid() || Done.HasTagExact(Mission->RequiredMilestone));
+		TestTrue(*FString::Printf(TEXT("%s has objectives"), *Name), Mission->Objectives.Num() > 0);
+		TestTrue(*FString::Printf(TEXT("%s checkpoint is an objective"), *Name), Mission->Objectives.IsValidIndex(Mission->CheckpointObjectiveIndex));
 		for (int32 i = 0; i < Mission->Objectives.Num(); ++i)
 		{
 			const UOCObjective* Obj = Mission->Objectives[i].Objective;
-			TestNotNull(*FString::Printf(TEXT("%s objective %d has settings"), Name, i), Obj);
+			TestNotNull(*FString::Printf(TEXT("%s objective %d has settings"), *Name, i), Obj);
+			TestFalse(*FString::Printf(TEXT("%s objective %d has text"), *Name, i), Obj && Obj->Description.IsEmpty());
 			if (const UOCObjectiveReach* R = Cast<UOCObjectiveReach>(Obj))
 			{
-				TestFalse(*FString::Printf(TEXT("%s objective %d has a place"), Name, i), R->Location.IsNearlyZero());
+				TestFalse(*FString::Printf(TEXT("%s objective %d has a place"), *Name, i), R->Location.IsNearlyZero());
+			}
+			if (const UOCObjectiveChase* C = Cast<UOCObjectiveChase>(Obj))
+			{
+				TestFalse(*FString::Printf(TEXT("%s objective %d has a route"), *Name, i), C->TargetStart.IsNearlyZero() || C->TargetEnd.IsNearlyZero());
 			}
 		}
-		// What the mission says it opens must be what the unlock data opens with its milestone.
 		for (const FGameplayTag& Area : Mission->UnlocksAreas)
 		{
 			const FOCAreaUnlock* Rule = Unlocks ? Unlocks->Areas.FindByPredicate([&Area](const FOCAreaUnlock& U) { return U.Area == Area; }) : nullptr;
-			TestTrue(*FString::Printf(TEXT("%s: %s opens with this mission"), Name, *Area.ToString()),
-				Rule && Rule->RequiredMilestone == Mission->CompletesMilestone);
+			const bool bOpensWith = Rule && (Rule->RequiredMilestone == Mission->CompletesMilestone || Mission->StartMilestones.Contains(Rule->RequiredMilestone)
+				|| Mission->ExtraMilestones.Contains(Rule->RequiredMilestone));
+			TestTrue(*FString::Printf(TEXT("%s: %s opens with this mission"), *Name, *Area.ToString()), bOpensWith);
 		}
+		Done.AddTag(Mission->CompletesMilestone);
+		for (const FGameplayTag& T : Mission->ExtraMilestones) Done.AddTag(T);
+		for (const FGameplayTag& T : Mission->StartMilestones) Done.AddTag(T);
 	}
 	return true;
 }

@@ -48,6 +48,9 @@ public:
 	/** Police can see the player at Location: the search stays live there (heat does not decay). */
 	void ReportSighting(const FVector& Location);
 
+	/** A mission sets the wanted level outright (Il Tradimento: the whole city at 5). */
+	void ForceHeatLevel(int32 Level, const FVector& Location);
+
 	/** Player escapes: clear heat and search zones. */
 	void ClearHeat();
 

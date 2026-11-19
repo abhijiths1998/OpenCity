@@ -52,10 +52,10 @@ public:
 
 	/** Damage per hit on the player (or the car the player is in). */
 	UPROPERTY(Config, EditAnywhere, Category = "Combatants", meta = (ClampMin = "0"))
-	float CombatantDamage = 9.f;
+	float CombatantDamage = 6.f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Combatants", meta = (ClampMin = "0.1", Units = "s"))
-	float CombatantFireInterval = 1.1f;
+	float CombatantFireInterval = 1.5f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Combatants", meta = (Units = "m"))
 	float EngageRangeM = 45.f;

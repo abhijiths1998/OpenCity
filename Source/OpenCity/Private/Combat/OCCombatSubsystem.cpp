@@ -86,19 +86,26 @@ AOCCombatant* UOCCombatSubsystem::SpawnOne(FName Group, EOCFaction Faction, cons
 
 int32 UOCCombatSubsystem::SpawnGroup(FName Group, EOCFaction Faction, const FVector& Center, int32 Count, float RadiusCm, const FString& DisplayName)
 {
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
 	int32 Spawned = 0;
-	for (int32 Try = 0; Try < Count * 6 && Spawned < Count; ++Try)
+	for (int32 Try = 0; Try < Count * 10 && Spawned < Count; ++Try)
 	{
 		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
 		const float R = Try < Count ? RadiusCm * FMath::Sqrt(FMath::FRand()) : RadiusCm * 0.3f * FMath::FRand();
 		const FVector At = Center + FVector(FMath::Cos(Angle) * R, FMath::Sin(Angle) * R, 0.0);
+		// Never right on top of the player: give him a moment to see them coming.
+		if (Player && FVector::DistSquared2D(At, Player->GetActorLocation()) < FMath::Square(1500.0))
+		{
+			continue;
+		}
 		const FRotator Facing = (Center - At).Rotation();
 		if (SpawnOne(Group, Faction, At, Facing, FMath::FRand() < 0.25f, DisplayName))
 		{
 			++Spawned;
 		}
 	}
-	UE_LOG(LogOpenCity, Log, TEXT("Combat: group %s: %d of %d at %s"), *Group.ToString(), Spawned, Count, *Center.ToCompactString());
+	UE_CLOG(Spawned > 0, LogOpenCity, Log, TEXT("Combat: group %s: %d of %d at %s"), *Group.ToString(), Spawned, Count, *Center.ToCompactString());
 	return Spawned;
 }
 

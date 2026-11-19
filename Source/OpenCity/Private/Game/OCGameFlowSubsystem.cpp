@@ -123,3 +123,46 @@ void UOCGameFlowSubsystem::Respawn()
 }
 
 #undef LOCTEXT_NAMESPACE
+
+void UOCGameFlowSubsystem::ShowLines(const TArray<FOCDialogueLine>& Lines)
+{
+	const UOCProgressionSubsystem* Prog = GetWorld()->GetGameInstance()->GetSubsystem<UOCProgressionSubsystem>();
+	const bool bIdle = LineQueue.IsEmpty();
+	for (const FOCDialogueLine& L : Lines)
+	{
+		if (L.OnlyIf.IsValid() && !(Prog && Prog->IsMilestoneComplete(L.OnlyIf)))
+		{
+			continue;
+		}
+		LineQueue.Add(L);
+	}
+	if (bIdle && !LineQueue.IsEmpty())
+	{
+		NextLine();
+	}
+}
+
+void UOCGameFlowSubsystem::ClearLines()
+{
+	LineQueue.Reset();
+	GetWorld()->GetTimerManager().ClearTimer(LineTimer);
+}
+
+void UOCGameFlowSubsystem::NextLine()
+{
+	if (LineQueue.IsEmpty())
+	{
+		return;
+	}
+	const FOCDialogueLine L = LineQueue[0];
+	UE_LOG(LogOpenCity, Log, TEXT("Line: %s: %s"), *L.Speaker.ToString(), *L.Text.ToString());
+	OnSubtitle.Broadcast(L.Speaker, L.Text, L.Seconds);
+	GetWorld()->GetTimerManager().SetTimer(LineTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (!LineQueue.IsEmpty())
+		{
+			LineQueue.RemoveAt(0);
+		}
+		NextLine();
+	}), FMath::Max(0.5f, L.Seconds), false);
+}

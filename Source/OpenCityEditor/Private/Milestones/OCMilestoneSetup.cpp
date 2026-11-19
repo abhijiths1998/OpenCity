@@ -841,101 +841,479 @@ namespace OCMilestone
 		return FVector(X * 100.0, -Y * 100.0, Z * 100.0);
 	}
 
-	/** Replace a mission's objectives (old instanced objects are retired so they are not saved again). */
-	void SetObjectives(UOCMissionData* Mission, TArray<UOCObjective*> Objs)
+	FGameplayTag Tag(const TCHAR* Name)
 	{
-		for (FOCMissionObjective& Old : Mission->Objectives)
+		return Name && *Name ? FGameplayTag::RequestGameplayTag(FName(Name)) : FGameplayTag();
+	}
+
+	FOCDialogueLine Line(const TCHAR* Speaker, const TCHAR* Text, float Seconds = 4.5f, const TCHAR* OnlyIf = nullptr)
+	{
+		FOCDialogueLine L;
+		L.Speaker = FText::FromString(Speaker);
+		L.Text = FText::FromString(Text);
+		L.Seconds = Seconds;
+		L.OnlyIf = Tag(OnlyIf);
+		return L;
+	}
+
+	FOCMissionCharacter Person(const TCHAR* Name, EOCFaction Faction, const FVector& At, bool bFemale, bool bFollow, bool bMustSurvive)
+	{
+		FOCMissionCharacter C;
+		C.Name = Name;
+		C.Faction = Faction;
+		C.Location = At;
+		C.bFemale = bFemale;
+		C.bFollowPlayer = bFollow;
+		C.bMustSurvive = bMustSurvive;
+		return C;
+	}
+
+	/** Builds one mission asset: objectives are made with the mission as their outer (instanced). */
+	struct FMissionBuilder
+	{
+		UOCMissionData* M = nullptr;
+		TArray<UOCObjective*> Objs;
+
+		FMissionBuilder(int32 Index, const TCHAR* Asset, const TCHAR* Display, const TCHAR* Chapter, const TCHAR* Desc, const TCHAR* Tag)
 		{
-			if (Old.Objective)
+			M = CastChecked<UOCMissionData>(OCEd::GetOrCreateDataAsset(FString(TEXT("DA_Mission_")) + Asset, TEXT("/Game/Missions"), UOCMissionData::StaticClass(), Tag));
+			M->Modify();
+			// Retire the previous run's objectives so they are not saved again.
+			for (FOCMissionObjective& Old : M->Objectives)
 			{
-				Old.Objective->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
-				Old.Objective->MarkAsGarbage();
+				if (Old.Objective)
+				{
+					Old.Objective->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+					Old.Objective->MarkAsGarbage();
+				}
 			}
+			M->Objectives.Reset();
+			M->StoryIndex = Index;
+			M->DisplayName = FText::FromString(Display);
+			M->Chapter = FText::FromString(Chapter);
+			M->Description = FText::FromString(Desc);
+			M->IntroLines.Reset();
+			M->OutroLines.Reset();
+			M->ExtraMilestones.Reset();
+			M->StartMilestones.Reset();
+			M->UnlocksAreas.Reset();
+			M->CheckpointObjectiveIndex = 0;
 		}
-		Mission->Objectives.Reset();
-		for (UOCObjective* O : Objs)
+
+		template <typename T>
+		T* Add(const TCHAR* Text)
 		{
-			FOCMissionObjective Entry;
-			Entry.Objective = O;
-			Entry.bRequired = true;
-			Mission->Objectives.Add(Entry);
+			T* O = NewObject<T>(M, NAME_None, RF_Public | RF_Transactional);
+			O->Description = FText::FromString(Text);
+			Objs.Add(O);
+			return O;
 		}
-	}
 
-	template <typename T>
-	T* NewObjective(UOCMissionData* Mission, const TCHAR* Text)
-	{
-		T* O = NewObject<T>(Mission, NAME_None, RF_Public | RF_Transactional);
-		O->Description = FText::FromString(Text);
-		return O;
-	}
+		UOCObjectiveReach* Reach(const TCHAR* Text, const FVector& At, float RadiusCm = 2000.f)
+		{
+			UOCObjectiveReach* R = Add<UOCObjectiveReach>(Text);
+			R->Location = At;
+			R->RadiusCm = RadiusCm;
+			return R;
+		}
 
-	UOCObjectiveReach* Reach(UOCMissionData* Mission, const TCHAR* Text, const FVector& At, float RadiusCm)
-	{
-		UOCObjectiveReach* R = NewObjective<UOCObjectiveReach>(Mission, Text);
-		R->Location = At;
-		R->RadiusCm = RadiusCm;
-		return R;
-	}
+		UOCObjectiveEliminate* Fight(const TCHAR* Text, const FVector& At, int32 Count, int32 Waves = 1, const TCHAR* Who = TEXT("Salvi's men"))
+		{
+			UOCObjectiveEliminate* E = Add<UOCObjectiveEliminate>(Text);
+			E->HostileCount = Count;
+			E->HostileWaves = Waves;
+			E->HostileSpawnAt = At;
+			E->HostileSpawnRadiusCm = 2200.f;
+			E->HostileName = Who;
+			return E;
+		}
 
-	UOCMissionData* MissionAsset(const TCHAR* Name, const TCHAR* Display, const TCHAR* Desc, const TCHAR* Milestone, const TCHAR* Area, const TCHAR* Tag)
-	{
-		UOCMissionData* M = CastChecked<UOCMissionData>(OCEd::GetOrCreateDataAsset(FString(TEXT("DA_Mission_")) + Name, TEXT("/Game/Missions"), UOCMissionData::StaticClass(), Tag));
-		M->Modify();
-		M->DisplayName = FText::FromString(Display);
-		M->Description = FText::FromString(Desc);
-		M->CompletesMilestone = FGameplayTag::RequestGameplayTag(FName(Milestone));
-		M->UnlocksAreas = { FGameplayTag::RequestGameplayTag(FName(Area)) };
-		return M;
-	}
+		UOCObjectiveSurvive* Hold(const TCHAR* Text, const FVector& At, float Seconds, int32 Count = 0, int32 Waves = 1, float StayWithinCm = 0.f)
+		{
+			UOCObjectiveSurvive* S = Add<UOCObjectiveSurvive>(Text);
+			S->DurationSeconds = Seconds;
+			S->Location = At;
+			S->StayWithinCm = StayWithinCm;
+			S->HostileCount = Count;
+			S->HostileWaves = Waves;
+			S->HostileSpawnAt = At;
+			S->HostileSpawnRadiusCm = 2500.f;
+			return S;
+		}
+
+		void Finish(const FVector& Start, const TCHAR* Requires, const TCHAR* Completes, int32 Reward, int32 Checkpoint, const TCHAR* Area = nullptr)
+		{
+			M->StartLocation = Start;
+			M->StartRadiusCm = 500.f;
+			M->RequiredMilestone = Tag(Requires);
+			M->CompletesMilestone = Tag(Completes);
+			M->Reward = Reward;
+			M->CheckpointObjectiveIndex = FMath::Clamp(Checkpoint, 0, FMath::Max(0, Objs.Num() - 1));
+			if (Area)
+			{
+				M->UnlocksAreas.Add(Tag(Area));
+			}
+			for (UOCObjective* O : Objs)
+			{
+				FOCMissionObjective Entry;
+				Entry.Objective = O;
+				Entry.bRequired = true;
+				M->Objectives.Add(Entry);
+			}
+			OCEd::Save(M);
+		}
+	};
 
 	/**
-	 * The three Act 1 story missions (STORY.md), at their places in the layout. Stand-ins until the
-	 * actors they need exist: no Salvi tail car (Funerale), no fleeing driver (Strada Costiera: reach the
-	 * intercept point in time), no Rocco's crew (La Fornace: kills near the kiln).
+	 * The 20-mission campaign of STORY.md, at its places in the layout, in story order: each mission is
+	 * offered once the previous one is done. Stand-ins where the world has no interior or set piece yet:
+	 * interiors are reached at the door, the ferry and the train are places, not rides; Il Faro meets at
+	 * the ferry pier (the breakwater is behind the swing bridge until mission 10).
 	 */
 	bool SetupM8()
 	{
-		const TCHAR* Tag = TEXT("oc_m8");
+		const TCHAR* T = TEXT("oc_m8");
+		const TCHAR* Prologue = TEXT("Prologue: The Key");
+		const TCHAR* Act1 = TEXT("Act 1: Coming Home");
+		const TCHAR* Act2 = TEXT("Act 2: The Port");
+		const TCHAR* Act3 = TEXT("Act 3: Family");
+		const TCHAR* Ending = TEXT("Ending");
+		const TCHAR* Epilogue = TEXT("Epilogue");
 
-		// ---- Funerale (Mission 1): Santa Lucia -> Beppe's garage, without police attention. Opens Porto Vecchio.
-		UOCMissionData* Funerale = MissionAsset(TEXT("Funerale"), TEXT("Funerale"),
-			TEXT("Drive Beppe home from the cemetery with a Salvi car behind you; lose it in the old town without drawing police attention."),
-			TEXT("Story.Mission.Funerale"), TEXT("Area.PortoVecchio"), Tag);
-		UOCObjectiveReach* Home = Reach(Funerale, TEXT("Drive Beppe home to the garage in Le Fornaci"), LayoutCm(2181.0, 1134.0, 11.62), 2000.f);
-		Home->FailAtHeatLevel = 1;
-		SetObjectives(Funerale, { Home });
-		Funerale->CheckpointObjectiveIndex = 0;
-		OCEd::Save(Funerale);
+		// Places (layout metres -> world cm). Streets next to the landmarks, for markers and arrivals.
+		const FVector SantaLucia = LayoutCm(730.6, 1209.8, 46.99);
+		const FVector Townhouse = LayoutCm(555.7, 1158.0, 32.39);
+		const FVector Hospital = LayoutCm(450.5, 1520.4, 16.47);
+		const FVector FishMarket = LayoutCm(581.0, 365.4, 5.65);
+		const FVector LockUp = LayoutCm(1440.1, 554.3, 8.19);
+		const FVector FerryPier = LayoutCm(1354.2, 274.3, 5.3);
+		const FVector BridgeControl = LayoutCm(840.0, 260.0, 5.36);
+		const FVector Terminal = LayoutCm(730.0, -95.0, 2.5);
+		const FVector Garage = LayoutCm(2135.9, 1160.2, 11.42);
+		const FVector Kiln = LayoutCm(2629.8, 1538.4, 11.66);
+		const FVector Stazione = LayoutCm(2261.4, 946.5, 12.06);
+		const FVector Medusa = LayoutCm(2213.3, 230.4, 4.65);
+		const FVector Riviera = LayoutCm(2642.0, 285.5, 4.08);
+		const FVector Villa = LayoutCm(630.0, 1960.0, 69.59);
+		const FVector LookoutRoad = LayoutCm(450.0, 1850.0, 49.13);
+		const FVector Lookout = LayoutCm(375.0, 2030.0, 98.55);
+		const FVector Cava = LayoutCm(2550.0, 2380.0, 288.23);
+		const FVector Diga = LayoutCm(1695.0, 2455.0, 357.84);
+		const FVector Eremo = LayoutCm(774.3, 2645.7, 471.77);
+		const FVector CoastCut = LayoutCm(188.6, 1568.2, 13.78);
+		const FVector Ahead(800.0, 0.0, 0.0);
+		TArray<UOCMissionData*> All;
 
-		// ---- Strada Costiera (Mission 5): fish market -> cut him off on the coast road before the Colline checkpoint.
-		UOCMissionData* Costiera = MissionAsset(TEXT("StradaCostiera"), TEXT("Strada Costiera"),
-			TEXT("Chase a terminal driver who saw the arsonists, before he reaches Villa Salvi."),
-			TEXT("Story.Mission.StradaCostiera"), TEXT("Area.LeColline"), Tag);
-		UOCObjectiveReach* Market = Reach(Costiera, TEXT("Find the terminal driver at the fish market"), LayoutCm(630.0, 330.0, 5.35), 2500.f);
-		UOCObjectiveReach* Cut = Reach(Costiera, TEXT("Cut him off on the coast road before the Colline checkpoint"), LayoutCm(188.6, 1568.2, 13.78), 2000.f);
-		Cut->TimeLimitSeconds = 240.f;
-		SetObjectives(Costiera, { Market, Cut });
-		Costiera->CheckpointObjectiveIndex = 1;
-		OCEd::Save(Costiera);
+		// 1 ---- Funerale
+		{
+			FMissionBuilder B(1, TEXT("Funerale"), TEXT("Funerale"), Prologue,
+				TEXT("Drive Beppe home from the cemetery with a Salvi car behind you; lose it in the old town without drawing police attention."), T);
+			B.M->IntroLines = { Line(TEXT("Beppe"), TEXT("Your father would have hated the flowers. Here. The key to the townhouse. He wanted you to have it.")),
+				Line(TEXT("Beppe"), TEXT("Don't look now. The grey car by the gate. Salvi's. They've followed us since the church.")),
+				Line(TEXT("Beppe"), TEXT("Take my car. Lose them in the old town, and for God's sake don't bring the police into it.")) };
+			UOCObjectiveEscape* Lose = B.Add<UOCObjectiveEscape>(TEXT("Lose the Salvi car in the old town"));
+			Lose->PlayerVehicle = TEXT("Coupe");
+			Lose->FailAtHeatLevel = 1;
+			Lose->PursuerSpeedKmh = 70.f;
+			UOCObjectiveReach* Home = B.Reach(TEXT("Drive Beppe home to the garage in Le Fornaci"), Garage, 2000.f);
+			Home->FailAtHeatLevel = 1;
+			Home->Lines = { Line(TEXT("Beppe"), TEXT("Good. Now home, over the Ponte San Rocco. Gently.")) };
+			B.M->OutroLines = { Line(TEXT("Beppe"), TEXT("The port's still taped off from the fire. Tomorrow they open it. Go and look, if you can stand to.")) };
+			B.Finish(SantaLucia + Ahead, nullptr, TEXT("Story.Mission.Funerale"), 500, 0, TEXT("Area.PortoVecchio"));
+			All.Add(B.M);
+		}
+		// 2 ---- La Casa Chiusa
+		{
+			FMissionBuilder B(2, TEXT("LaCasaChiusa"), TEXT("La Casa Chiusa"), Act1,
+				TEXT("Re-open the sealed townhouse at night; find Matteo's ledger before Salvi's men do."), T);
+			UOCObjectiveReach* In = B.Reach(TEXT("Get into the sealed townhouse, on foot"), Townhouse, 1200.f);
+			In->bOnFoot = true;
+			In->SetHourOnStart = 22.5f;
+			In->Lines = { Line(TEXT("Aurelio"), TEXT("Twelve years since I used this key.")) };
+			UOCObjectiveEliminate* Men = B.Fight(TEXT("Salvi's men want the ledger too: stop them"), Townhouse, 4);
+			Men->Lines = { Line(TEXT("Aurelio"), TEXT("Matteo's ledger. And headlights outside. Of course.")) };
+			B.Reach(TEXT("Take the ledger to Beppe's garage"), Garage, 2000.f);
+			B.M->OutroLines = { Line(TEXT("Beppe"), TEXT("Your brother wrote everything down. Payments, names. And a nurse at San Martino: Nina.")) };
+			B.Finish(Townhouse + Ahead, TEXT("Story.Mission.Funerale"), TEXT("Story.Mission.LaCasaChiusa"), 800, 1);
+			All.Add(B.M);
+		}
+		// 3 ---- San Martino
+		{
+			FMissionBuilder B(3, TEXT("SanMartino"), TEXT("San Martino"), Act1,
+				TEXT("Find Nina at the hospital under a false name; get her out past Salvi's watchers."), T);
+			UOCObjectiveReach* Ward = B.Reach(TEXT("Find Nina at Ospedale San Martino"), Hospital, 1500.f);
+			Ward->bOnFoot = true;
+			UOCObjectiveReach* Out = B.Reach(TEXT("Walk Nina out to the townhouse; Salvi has men watching"), Townhouse, 1500.f);
+			Out->bBringAllies = true;
+			Out->Characters = { Person(TEXT("Nina"), EOCFaction::Ally, FVector::ZeroVector, true, true, true) };
+			Out->HostileCount = 3;
+			Out->HostileSpawnAt = Hospital;
+			Out->HostileSpawnRadiusCm = 3500.f;
+			Out->Lines = { Line(TEXT("Nina"), TEXT("Aurelio? They told me you were dead. Or in Genoa. Same thing.")),
+				Line(TEXT("Nina"), TEXT("Two men in the car park. They've sat there for a week. Stay close.")) };
+			B.M->OutroLines = { Line(TEXT("Nina"), TEXT("The fire wasn't an accident. Matteo knew they'd come. Ask at the fish market who bought the petrol.")) };
+			B.Finish(Hospital + Ahead, TEXT("Story.Mission.LaCasaChiusa"), TEXT("Story.Mission.SanMartino"), 800, 1);
+			All.Add(B.M);
+		}
+		// 4 ---- Il Mercato
+		{
+			FMissionBuilder B(4, TEXT("IlMercato"), TEXT("Il Mercato"), Act1,
+				TEXT("Ask the right questions at the fish market, then tail a delivery van to the arson crew's lock-up without being seen."), T);
+			UOCObjectiveReach* Ask = B.Reach(TEXT("Ask around the fish market"), FishMarket, 1500.f);
+			Ask->bOnFoot = true;
+			UOCObjectiveChase* Van = B.Add<UOCObjectiveChase>(TEXT("Follow the van to the lock-up; don't get close"));
+			Van->bTail = true;
+			Van->TargetStart = FishMarket + FVector(2500.0, 0.0, 0.0);
+			Van->TargetEnd = LockUp;
+			Van->TargetSpeedKmh = 50.f;
+			Van->VehicleName = TEXT("Offroad");
+			Van->PlayerVehicle = TEXT("Coupe");
+			Van->Lines = { Line(TEXT("Fishmonger"), TEXT("Petrol? Rocco Lanza's boys bought jerrycans. That's their van, loading now.")) };
+			B.Fight(TEXT("Take the lock-up from Rocco's crew"), LockUp, 4, 1, TEXT("Rocco's crew"));
+			B.M->OutroLines = { Line(TEXT("Aurelio"), TEXT("Receipts from the Salvi terminal. A driver signed for the cans. He'll run to his boss.")) };
+			B.Finish(FishMarket + Ahead, TEXT("Story.Mission.SanMartino"), TEXT("Story.Mission.IlMercato"), 1000, 1);
+			All.Add(B.M);
+		}
+		// 5 ---- Strada Costiera
+		{
+			FMissionBuilder B(5, TEXT("StradaCostiera"), TEXT("Strada Costiera"), Act1,
+				TEXT("Chase a terminal driver who saw the arsonists, before he reaches Villa Salvi."), T);
+			UOCObjectiveChase* Chase = B.Add<UOCObjectiveChase>(TEXT("Stop the driver before the Colline checkpoint"));
+			Chase->TargetStart = FishMarket + FVector(3000.0, 0.0, 0.0);
+			Chase->TargetEnd = CoastCut;
+			Chase->TargetSpeedKmh = 85.f;
+			Chase->PlayerVehicle = TEXT("Coupe");
+			Chase->Lines = { Line(TEXT("Nina"), TEXT("That's him, the terminal driver. If he reaches the hills, Salvi's people will hide him for good.")) };
+			B.M->OutroLines = { Line(TEXT("Driver"), TEXT("All right! Rocco Lanza's crew set it. They keep the guns at the old kiln in Le Fornaci.")),
+				Line(TEXT("Aurelio"), TEXT("And the checkpoint on the hill road just waved us through. Salvi's friends are nervous.")) };
+			B.Finish(FishMarket + Ahead * 2.0, TEXT("Story.Mission.IlMercato"), TEXT("Story.Mission.StradaCostiera"), 1500, 0, TEXT("Area.LeColline"));
+			All.Add(B.M);
+		}
+		// 6 ---- La Cava
+		{
+			FMissionBuilder B(6, TEXT("LaCava"), TEXT("La Cava"), Act1,
+				TEXT("The accelerant came from the quarry. Drive the pass road up to it and survive the ambush waiting there."), T);
+			B.M->StartMilestones = { Tag(TEXT("Story.Mission.LaCava")) }; // the pass road opens for this mission
+			B.Reach(TEXT("Drive the pass road up to the quarry"), Cava, 3000.f)->Lines = {
+				Line(TEXT("Beppe"), TEXT("The barrier on the pass road is gone. Somebody wants you up there. Careful.")) };
+			UOCObjectiveSurvive* Ambush = B.Hold(TEXT("Survive the ambush"), Cava, 45.f, 4, 3);
+			Ambush->HostileName = TEXT("Quarry men");
+			B.M->OutroLines = { Line(TEXT("Aurelio"), TEXT("Industrial accelerant, signed out to Rocco Lanza. He's holed up at the kiln.")) };
+			B.Finish(LayoutCm(1935.0, 1896.0, 57.0), // the foot of the pass road, by the Ferrale barrier
+				 TEXT("Story.Mission.StradaCostiera"), TEXT("Story.Mission.LaCava.Done"), 2000, 1, TEXT("Area.MonteFerrale"));
+			All.Add(B.M);
+		}
+		// 7 ---- La Fornace
+		{
+			FMissionBuilder B(7, TEXT("LaFornace"), TEXT("La Fornace"), Act1,
+				TEXT("Fight through Rocco's crew in the abandoned kiln. Rocco names Salvi and is shot by a sniper."), T);
+			B.Reach(TEXT("Go to the abandoned kiln"), Kiln, 3000.f);
+			B.Fight(TEXT("Fight through Rocco's crew"), Kiln, 4, 2, TEXT("Rocco's crew"));
+			UOCObjectiveReach* Rocco = B.Reach(TEXT("Corner Rocco"), Kiln + FVector(800.0, 0.0, 0.0), 400.f);
+			Rocco->Characters = { Person(TEXT("Rocco"), EOCFaction::Civilian, Kiln + FVector(800.0, 0.0, 0.0), false, false, false) };
+			B.M->OutroLines = { Line(TEXT("Rocco"), TEXT("It was a job! Salvi paid. Salvi said after closing, nobody inside, he swore it...")),
+				Line(TEXT("Aurelio"), TEXT("Rocco? ...A rifle, from the chimney line. Somebody didn't want him finishing that sentence."), 5.f),
+				Line(TEXT("Mancuso"), TEXT("Commissario Mancuso. Walk with me, Castrovanni. The lifting bridge is down for you now. Don't make me regret it."), 6.f) };
+			B.Finish(Garage + FVector(0.0, -2000.0, 0.0), TEXT("Story.Mission.LaCava.Done"), TEXT("Story.Mission.LaFornace"), 3000, 1, TEXT("Area.Lungomare"));
+			All.Add(B.M);
+		}
+		// 8 ---- Notte al Medusa
+		{
+			FMissionBuilder B(8, TEXT("NotteAlMedusa"), TEXT("Notte al Medusa"), Act2,
+				TEXT("A night at Club Medusa: get to the office, copy the books, walk out calmly."), T);
+			UOCObjectiveReach* Door = B.Reach(TEXT("Walk into Club Medusa"), Medusa, 1200.f);
+			Door->bOnFoot = true;
+			Door->SetHourOnStart = 23.f;
+			Door->FailAtHeatLevel = 1;
+			UOCObjectiveSurvive* Copy = B.Hold(TEXT("Copy the books in the office; stay calm"), Medusa, 25.f, 0, 1, 2000.f);
+			Copy->FailAtHeatLevel = 1;
+			Copy->Lines = { Line(TEXT("Aurelio"), TEXT("Cash in, cash out, all of it through the terminal. Salvi launders the port through his own club.")) };
+			UOCObjectiveReach* Out = B.Reach(TEXT("Walk out and get the copies to Beppe"), Garage, 2000.f);
+			Out->FailAtHeatLevel = 1;
+			B.M->OutroLines = { Line(TEXT("Mancuso"), TEXT("Nice work. Meet me at the ferry pier. Alone, Castrovanni.")) };
+			B.Finish(Medusa + Ahead, TEXT("Story.Mission.LaFornace"), TEXT("Story.Mission.NotteAlMedusa"), 3000, 1);
+			All.Add(B.M);
+		}
+		// 9 ---- Il Faro
+		{
+			FMissionBuilder B(9, TEXT("IlFaro"), TEXT("Il Faro"), Act2,
+				TEXT("Meet Mancuso at the pier. Someone tipped off Salvi; hold out until she gets you both out."), T);
+			UOCObjectiveReach* Meet = B.Reach(TEXT("Meet Mancuso at the ferry pier"), FerryPier, 1500.f);
+			Meet->Characters = { Person(TEXT("Mancuso"), EOCFaction::Ally, FerryPier + FVector(300.0, 200.0, 0.0), true, false, true) };
+			UOCObjectiveSurvive* Hold = B.Hold(TEXT("Hold the pier until Mancuso's people arrive; keep her alive"), FerryPier, 60.f, 4, 3, 4000.f);
+			Hold->Lines = { Line(TEXT("Mancuso"), TEXT("Someone in my own office sold us. Get down!")) };
+			B.M->OutroLines = { Line(TEXT("Mancuso"), TEXT("Salvi's pier is behind the swing bridge. Turn it, and I never heard about it.")) };
+			B.Finish(FerryPier + Ahead, TEXT("Story.Mission.NotteAlMedusa"), TEXT("Story.Mission.IlFaro"), 2500, 1);
+			All.Add(B.M);
+		}
+		// 10 ---- Ponte Girevole
+		{
+			FMissionBuilder B(10, TEXT("PonteGirevole"), TEXT("Ponte Girevole"), Act2,
+				TEXT("Take the swing bridge control house and turn the bridge, to get onto Salvi's pier."), T);
+			B.Reach(TEXT("Go to the swing bridge control house"), BridgeControl, 2000.f);
+			B.Fight(TEXT("Clear Salvi's guards from the control house"), BridgeControl, 5);
+			B.Hold(TEXT("Hold the control house while the bridge turns"), BridgeControl, 20.f, 3, 1, 3000.f);
+			B.M->ExtraMilestones = { Tag(TEXT("Story.Act2.Start")) };
+			B.M->OutroLines = { Line(TEXT("Beppe"), TEXT("The bridge is open. Every boat in the port saw you do it. Now Salvi knows it's war.")) };
+			B.Finish(BridgeControl + FVector(0.0, -2500.0, 0.0), TEXT("Story.Mission.IlFaro"), TEXT("Story.Mission.PonteGirevole"), 3000, 1, TEXT("Area.MoloSalvi"));
+			All.Add(B.M);
+		}
+		// 11 ---- Container 47
+		{
+			FMissionBuilder B(11, TEXT("Container47"), TEXT("Container 47"), Act2,
+				TEXT("Find what Salvi really ships, then drive the evidence out with the port locked down."), T);
+			B.Reach(TEXT("Get into the Salvi terminal"), Terminal, 2500.f);
+			B.Fight(TEXT("Deal with the terminal guards and open container 47"), Terminal, 5);
+			UOCObjectiveReach* Out = B.Reach(TEXT("Drive the evidence out to Beppe's garage; the port is locked down"), Garage, 2000.f);
+			Out->SetHeatOnStart = 3;
+			Out->PlayerVehicle = TEXT("Offroad");
+			Out->Lines = { Line(TEXT("Aurelio"), TEXT("Weapons, crated as olive oil, bound for Isola Ventura. And there go the sirens.")) };
+			B.Finish(Terminal + FVector(0.0, -2500.0, 0.0), TEXT("Story.Mission.PonteGirevole"), TEXT("Story.Mission.Container47"), 4000, 2);
+			All.Add(B.M);
+		}
+		// 12 ---- La Diga
+		{
+			FMissionBuilder B(12, TEXT("LaDiga"), TEXT("La Diga"), Act2,
+				TEXT("Salvi's men are dumping records in the reservoir. Catch them on the hairpins before they reach the dam."), T);
+			UOCObjectiveChase* Chase = B.Add<UOCObjectiveChase>(TEXT("Catch the records car before the dam"));
+			Chase->TargetStart = Cava + FVector(3000.0, 0.0, 0.0);
+			Chase->TargetEnd = Diga;
+			Chase->TargetSpeedKmh = 70.f;
+			Chase->VehicleName = TEXT("Offroad");
+			Chase->PlayerVehicle = TEXT("Coupe");
+			B.M->OutroLines = { Line(TEXT("Aurelio"), TEXT("Ledgers from city hall. Salvi's friends, every one of them, and one name I know: Consorzio Levante.")) };
+			B.Finish(Cava + Ahead, TEXT("Story.Mission.Container47"), TEXT("Story.Mission.LaDiga"), 3500, 0);
+			All.Add(B.M);
+		}
+		// 13 ---- Fuoco al Garage
+		{
+			FMissionBuilder B(13, TEXT("FuocoAlGarage"), TEXT("Fuoco al Garage"), Act2,
+				TEXT("Salvi hits back at Beppe's garage. Hold it, and get Beppe out alive."), T);
+			UOCObjectiveReach* Go = B.Reach(TEXT("Get to Beppe's garage; Salvi's men are on the way"), Garage, 2000.f);
+			Go->Lines = { Line(TEXT("Beppe"), TEXT("Aurelio! Cars outside, four of them. They've got cans. They mean to burn us like they burned Matteo.")) };
+			UOCObjectiveSurvive* Hold = B.Hold(TEXT("Hold the garage and keep Beppe alive"), Garage, 75.f, 4, 4, 3500.f);
+			Hold->Characters = { Person(TEXT("Beppe"), EOCFaction::Ally, Garage + FVector(200.0, 200.0, 0.0), false, false, true) };
+			B.M->OutroLines = { Line(TEXT("Beppe"), TEXT("Salvi's at his villa in the hills. Finish it, but come back. I can't bury both of you.")) };
+			B.Finish(Garage + FVector(0.0, -2500.0, 0.0), TEXT("Story.Mission.LaDiga"), TEXT("Story.Mission.FuocoAlGarage"), 3000, 1);
+			All.Add(B.M);
+		}
+		// 14 ---- Villa Salvi
+		{
+			FMissionBuilder B(14, TEXT("VillaSalvi"), TEXT("Villa Salvi"), Act2,
+				TEXT("Corner Salvi in his villa. He swears he ordered a fire after closing, and that someone else changed the time."), T);
+			B.Reach(TEXT("Drive up to Villa Salvi"), Villa, 2500.f);
+			B.Fight(TEXT("Get past Salvi's guards"), Villa, 5, 2);
+			UOCObjectiveReach* Talk = B.Reach(TEXT("Corner Salvi"), Villa + FVector(600.0, 0.0, 0.0), 400.f);
+			Talk->Characters = { Person(TEXT("Salvi"), EOCFaction::Civilian, Villa + FVector(600.0, 0.0, 0.0), false, false, false) };
+			B.M->OutroLines = { Line(TEXT("Salvi"), TEXT("A warning! After closing, nobody inside. That was the order. Someone moved the time. Someone locked the door.")),
+				Line(TEXT("Salvi"), TEXT("Ask your cousin who paid Rocco twice. Ask Dario about the Hotel Riviera."), 5.f) };
+			B.Finish(Villa + FVector(0.0, 3000.0, 0.0), TEXT("Story.Mission.FuocoAlGarage"), TEXT("Story.Mission.VillaSalvi"), 5000, 1);
+			All.Add(B.M);
+		}
+		// 15 ---- Hotel Riviera
+		{
+			FMissionBuilder B(15, TEXT("HotelRiviera"), TEXT("Hotel Riviera"), Act3,
+				TEXT("Follow the money to Dario's office; read what he signed with Consorzio Levante."), T);
+			UOCObjectiveReach* In = B.Reach(TEXT("Slip into the Hotel Riviera; no trouble"), Riviera, 1200.f);
+			In->bOnFoot = true;
+			In->SetHourOnStart = 1.f;
+			In->FailAtHeatLevel = 1;
+			UOCObjectiveSurvive* Read = B.Hold(TEXT("Read Dario's papers in his office"), Riviera, 20.f, 0, 1, 2000.f);
+			Read->FailAtHeatLevel = 1;
+			Read->Lines = { Line(TEXT("Aurelio"), TEXT("A hotel on Matteo's land, with the Hill families. Matteo's signature crossed out. Dated the week before the fire.")) };
+			UOCObjectiveReach* Out = B.Reach(TEXT("Get back to the townhouse unseen"), Townhouse, 1500.f);
+			Out->FailAtHeatLevel = 1;
+			B.Finish(Riviera + Ahead, TEXT("Story.Mission.VillaSalvi"), TEXT("Story.Mission.HotelRiviera"), 3000, 1);
+			All.Add(B.M);
+		}
+		// 16 ---- Il Treno di Notte
+		{
+			FMissionBuilder B(16, TEXT("IlTrenoDiNotte"), TEXT("Il Treno di Notte"), Act3,
+				TEXT("Dario's alibi was a night train. Find the conductor before Dario's people do."), T);
+			UOCObjectiveReach* Go = B.Reach(TEXT("Get to Stazione Centrale"), Stazione, 2000.f);
+			Go->SetHourOnStart = 21.f;
+			UOCObjectiveEliminate* Men = B.Fight(TEXT("Dario's people got here first: stop them"), Stazione, 5, 1, TEXT("Dario's people"));
+			Men->TimeLimitSeconds = 180.f;
+			UOCObjectiveReach* Conductor = B.Reach(TEXT("Find the conductor along the tracks"), Stazione + FVector(1500.0, 800.0, 0.0), 500.f);
+			Conductor->Characters = { Person(TEXT("Conductor"), EOCFaction::Civilian, Stazione + FVector(1500.0, 800.0, 0.0), false, false, false) };
+			B.M->OutroLines = { Line(TEXT("Conductor"), TEXT("Dario Castrovanni? He bought the ticket. He never got on. I said nothing, they paid me to say nothing.")) };
+			B.Finish(Stazione + Ahead, TEXT("Story.Mission.HotelRiviera"), TEXT("Story.Mission.IlTrenoDiNotte"), 3500, 1);
+			All.Add(B.M);
+		}
+		// 17 ---- L'Eremo
+		{
+			FMissionBuilder B(17, TEXT("LEremo"), TEXT("L'Eremo"), Act3,
+				TEXT("The Hill families meet at the hermitage. Talk; it can go very wrong."), T);
+			B.Reach(TEXT("Go up to the hermitage"), Eremo, 2500.f)->Lines = {
+				Line(TEXT("Beppe"), TEXT("The Hill families want a word. Old men, old money. Keep your hands where they can see them.")) };
+			UOCObjectiveSurvive* Wrong = B.Hold(TEXT("It went wrong: survive"), Eremo, 60.f, 5, 3);
+			Wrong->HostileName = TEXT("Hill families' guards");
+			Wrong->Lines = { Line(TEXT("Elder"), TEXT("Dario sends his regards, Castrovanni.")) };
+			B.M->OutroLines = { Line(TEXT("Nina"), TEXT("Aurelio, the radio. Dario's gone to the police. He says you killed Matteo. They're coming for you.")) };
+			B.Finish(Eremo + FVector(0.0, 3000.0, 0.0), TEXT("Story.Mission.IlTrenoDiNotte"), TEXT("Story.Mission.LEremo"), 4000, 1);
+			All.Add(B.M);
+		}
+		// 18 ---- Il Tradimento
+		{
+			FMissionBuilder B(18, TEXT("IlTradimento"), TEXT("Il Tradimento"), Act3,
+				TEXT("Dario turns the city against you: maximum police heat, every bridge watched. Get out alive."), T);
+			UOCObjectiveLoseHeat* Run = B.Add<UOCObjectiveLoseHeat>(TEXT("Every cop in Marevia wants you: lose them"));
+			Run->SetHeatOnStart = 5;
+			Run->Lines = { Line(TEXT("Radio"), TEXT("...armed and dangerous. Do not approach Aurelio Castrovanni...")) };
+			B.Reach(TEXT("Get up to the lookout road; Mancuso will meet you there"), LookoutRoad, 2500.f)->Lines = {
+				Line(TEXT("Mancuso"), TEXT("I know it wasn't you. Dario will be at the Belvedere tonight. So will I.")) };
+			B.Finish(Townhouse + Ahead, TEXT("Story.Mission.LEremo"), TEXT("Story.Mission.IlTradimento"), 2000, 1);
+			All.Add(B.M);
+		}
+		// 19 ---- Il Belvedere
+		{
+			FMissionBuilder B(19, TEXT("IlBelvedere"), TEXT("Il Belvedere"), Ending,
+				TEXT("Face Dario above the bay. Choose: Revenge or Justice."), T);
+			B.Reach(TEXT("Go up to the Belvedere"), Lookout, 3000.f);
+			B.Fight(TEXT("Dario brought company"), Lookout, 5, 1, TEXT("Dario's people"));
+			UOCObjectiveChoice* Choice = B.Add<UOCObjectiveChoice>(TEXT("Dario, or Mancuso's car. Choose."));
+			Choice->OptionA.Label = FText::FromString(TEXT("Revenge"));
+			Choice->OptionA.Location = Lookout + FVector(600.0, 0.0, 0.0);
+			Choice->OptionA.Milestone = Tag(TEXT("Story.Ending.Revenge"));
+			Choice->OptionB.Label = FText::FromString(TEXT("Justice"));
+			Choice->OptionB.Location = Lookout + FVector(-600.0, 600.0, 0.0);
+			Choice->OptionB.Milestone = Tag(TEXT("Story.Ending.Justice"));
+			Choice->Characters = { Person(TEXT("Dario"), EOCFaction::Civilian, Lookout + FVector(600.0, 0.0, 0.0), false, false, false),
+				Person(TEXT("Mancuso"), EOCFaction::Ally, Lookout + FVector(-600.0, 600.0, 0.0), true, false, false) };
+			Choice->Lines = { Line(TEXT("Dario"), TEXT("He'd have sold the family's name for a clean conscience. I sold it for a future. Somebody had to.")),
+				Line(TEXT("Mancuso"), TEXT("Walk to me with him, and it's a courtroom. Walk to him alone, and it's yours to carry."), 5.5f) };
+			B.M->OutroLines = { Line(TEXT("Aurelio"), TEXT("For Matteo.") , 3.f, TEXT("Story.Ending.Revenge")),
+				Line(TEXT("Mancuso"), TEXT("You kept the city. I hope it was worth it."), 4.5f, TEXT("Story.Ending.Revenge")),
+				Line(TEXT("Mancuso"), TEXT("Dario Castrovanni, you're under arrest."), 4.f, TEXT("Story.Ending.Justice")),
+				Line(TEXT("Aurelio"), TEXT("The port is yours, Commissario. I want nothing from it."), 4.5f, TEXT("Story.Ending.Justice")) };
+			B.Finish(LookoutRoad + Ahead, TEXT("Story.Mission.IlTradimento"), TEXT("Story.Mission.IlBelvedere"), 10000, 1);
+			All.Add(B.M);
+		}
+		// 20 ---- L'Ultimo Traghetto
+		{
+			FMissionBuilder B(20, TEXT("LUltimoTraghetto"), TEXT("L'Ultimo Traghetto"), Epilogue,
+				TEXT("One year later. The last ferry of the day, and a meeting nobody expected."), T);
+			UOCObjectiveReach* Pier = B.Reach(TEXT("Catch the last ferry of the day"), FerryPier, 1500.f);
+			Pier->SetHourOnStart = 19.f;
+			Pier->Lines = { Line(TEXT("Lawyer"), TEXT("Consorzio Levante sends its compliments, Signor Castrovanni. And this photograph."), 4.5f, TEXT("Story.Ending.Revenge")),
+				Line(TEXT("Nina"), TEXT("A parcel came for the garage. The melted key. And a ferry ticket, in his handwriting."), 5.f, TEXT("Story.Ending.Justice")) };
+			UOCObjectiveSurvive* Cross = B.Hold(TEXT("The crossing to Isola Ventura"), FerryPier, 20.f);
+			Cross->Lines = { Line(TEXT(""), TEXT("Isola Ventura. The fortress lights come on, one by one."), 6.f),
+				Line(TEXT(""), TEXT("Someone there has been running the Consorzio's business all along. And they knew the Castrovanni name long before the fire."), 7.f) };
+			B.M->OutroLines = { Line(TEXT(""), TEXT("End of Part 1. Marevia is yours to roam."), 6.f) };
+			B.Finish(FerryPier + FVector(0.0, -2000.0, 0.0), TEXT("Story.Mission.IlBelvedere"), TEXT("Story.Mission.LUltimoTraghetto"), 0, 1);
+			All.Add(B.M);
+		}
 
-		// ---- La Fornace (Mission 7): the abandoned kiln, a fight, then hold out. Opens Lungomare.
-		UOCMissionData* Fornace = MissionAsset(TEXT("LaFornace"), TEXT("La Fornace"),
-			TEXT("Fight through Rocco's crew in the abandoned kiln. Rocco names Salvi and is shot by a sniper."),
-			TEXT("Story.Mission.LaFornace"), TEXT("Area.Lungomare"), Tag);
-		const FVector Kiln = LayoutCm(2670.0, 1500.0, 11.95);
-		UOCObjectiveReach* ToKiln = Reach(Fornace, TEXT("Go to the abandoned kiln"), Kiln, 3000.f);
-		UOCObjectiveEliminate* Crew = NewObjective<UOCObjectiveEliminate>(Fornace, TEXT("Fight through Rocco's crew"));
-		Crew->KillCount = 4;
-		Crew->Location = Kiln;
-		Crew->RadiusCm = 8000.f;
-		UOCObjectiveSurvive* Hold = NewObjective<UOCObjectiveSurvive>(Fornace, TEXT("Hold the kiln until the shooting stops"));
-		Hold->DurationSeconds = 20.f;
-		SetObjectives(Fornace, { ToKiln, Crew, Hold });
-		Fornace->CheckpointObjectiveIndex = 1;
-		OCEd::Save(Fornace);
-
-		OCEd::Log(Tag, TEXT("authored 3 story missions with objectives"));
+		UOCMissionCatalog* Catalog = CastChecked<UOCMissionCatalog>(OCEd::GetOrCreateDataAsset(TEXT("DA_MissionCatalog"), TEXT("/Game/Missions"), UOCMissionCatalog::StaticClass(), T));
+		Catalog->Modify();
+		Catalog->Missions.Reset();
+		for (UOCMissionData* M : All)
+		{
+			Catalog->Missions.Add(M);
+		}
+		OCEd::Save(Catalog);
+		OCEd::Log(T, FString::Printf(TEXT("authored the campaign: %d missions"), All.Num()));
 		return true;
 	}
 

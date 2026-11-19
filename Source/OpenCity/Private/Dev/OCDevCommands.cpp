@@ -411,7 +411,8 @@ namespace OCDev
 		const FString Verb = Args.Num() > 0 ? Args[0] : TEXT("status");
 		if (Verb == TEXT("start") && Args.IsValidIndex(1))
 		{
-			UOCMissionData* Data = LoadMission(Args[1]);
+			UOCMissionData* Data = M->FindMission(Args[1]);
+			if (!Data) Data = LoadMission(Args[1]);
 			if (!Data)
 			{
 				UE_LOG(LogOpenCity, Warning, TEXT("OCDEV mission: %s is not a mission data asset"), *Args[1]);
@@ -432,7 +433,15 @@ namespace OCDev
 		{
 			UE_LOG(LogOpenCity, Display, TEXT("OCDEV mission: retry %s"), M->RetryFromCheckpoint() ? TEXT("ok") : TEXT("nothing to retry"));
 		}
-		else if (Verb != TEXT("status") && Verb != TEXT("list"))
+		else if (Verb == TEXT("list"))
+		{
+			for (const UOCMissionData* D : M->GetCampaign())
+			{
+				UE_LOG(LogOpenCity, Display, TEXT("OCDEV mission %2d %-20s %s"), D->StoryIndex, *D->DisplayName.ToString(),
+					M->IsCompleted(D) ? TEXT("done") : M->GetAvailableMissions().Contains(D) ? TEXT("AVAILABLE") : TEXT("locked"));
+			}
+		}
+		else if (Verb != TEXT("status"))
 		{
 			UE_LOG(LogOpenCity, Display, TEXT("OCDEV mission: start <Funerale|StradaCostiera|LaFornace|path> | status | complete | abort | retry"));
 		}
